@@ -386,7 +386,7 @@ Mini App：@bizsnap/ui/react  <BizSnapProvider>（或 syncTheme(app)）→ apply
 | 768–1279 | 56px，搜索收为图标 | 默认 64px 图标栏；展开时浮在内容上（遮罩） | 无 | 覆盖内容，宽 min(400px, 90vw) |
 | < 768 | 52px：菜单按钮、当前标题、通知 | 抽屉（左侧 Sheet，宽 min(320px, 85vw)） | 56px + `env(safe-area-inset-bottom)` | 全屏 Sheet |
 
-侧边栏分组（自上而下）：固定项（仪表盘、Apps）→ 用户收藏的快捷方式（可拖拽排序）→ 管理（按权限显示）。每项：20px 图标 + 13px 文字（500），选中态 `--sidebar-accent` 背景 + `--sidebar-primary` 左侧 2px 指示条〔可选〕。
+侧边栏分组（自上而下）：固定项（仪表盘、Apps）→ 用户收藏的快捷方式（可拖拽排序）→ 管理（按权限显示）。每项：20px 图标 + 14px 文字（正文字号；选中项 500，其余 400），选中态 `--sidebar-accent` 背景 + `--sidebar-primary` 左侧 2px 指示条〔可选〕。
 
 Host 页面**不滚动**；内容区 iframe 铺满剩余空间（`height: 100%`）。高度单位使用 `dvh`。
 
