@@ -33,7 +33,7 @@ npm run smoke -- --env prod              # 建测试租户 → 登录 → 安装
 | `defaultTenant` | `BIZSNAP_DEFAULT_TENANT` | 单租户（及预发布）的缺省租户 id |
 | `publicUrl` | `BIZSNAP_PUBLIC_URL` | 单租户的 Shell 地址：`*.workers.dev` 地址（必须是这个 Worker 的）不加路由，其他域名作为 Worker 的自定义域名 |
 | `rootstockUrl` | `BIZSNAP_ROOTSTOCK_URL` | 必填，https |
-| `rootstockService` | `BIZSNAP_ROOTSTOCK_SERVICE` | 可选：同账户 Rootstock Worker 的服务绑定（第 7 节） |
+| `rootstockService` | `BIZSNAP_ROOTSTOCK_SERVICE` | Rootstock 与 Host 在同一账户时必填：Rootstock 的 Worker 名，作为服务绑定 `ROOTSTOCK`（见“Host 与 Rootstock 在同一 Cloudflare 账户时”） |
 | `issuerBase` | `BIZSNAP_ISSUER_BASE` | SaaS 为 `https://<baseDomain>`，单租户为 `publicUrl`；登记租户后不要再改 |
 | `graftRuntimeOrigin` | `BIZSNAP_GRAFT_RUNTIME_ORIGIN` | 缺省 `https://{app}.graftrun.top`；同时写入 Worker 的 `GRAFT_RUNTIME_ORIGIN` 和构建 Shell 时的 `VITE_GRAFT_RUNTIME` |
 | `vars` | `BIZSNAP_VARS`（JSON） | 额外的 Worker 变量 |
@@ -76,6 +76,13 @@ npm run smoke -- --env staging
 - 一个专用于 BizSnap 的域名 `<BASE_DOMAIN>`（例如 `bizsnap.example.com`），托管在同一个 Cloudflare 账户中。每个租户使用 `<tenant>.<BASE_DOMAIN>`。
 - Graft 运行域与 Shell 必须属于不同站点（例如 `https://{app}.graftrun.top`），由 Shell 配置，与本 Worker 无关。
 - Node 22.22 及以上，npm 11 及以上，wrangler 4。
+
+### Host 与 Rootstock 在同一 Cloudflare 账户时
+
+Cloudflare 不允许一个 Worker 用 `fetch` 访问同一账户中另一个 Worker 的 `*.workers.dev` 地址（错误 1042，表现为 404）。两个方向都要处理：
+
+- **Host → Rootstock**（换取令牌、管理接口、部署平台 App、日志与指标代理、运营接口）：配置服务绑定 `ROOTSTOCK`（自动部署时设 `BIZSNAP_ROOTSTOCK_SERVICE=<Rootstock 的 Worker 名>`，手动部署见第 7 节）。有绑定时 Host 的所有服务端请求都经 `env.ROOTSTOCK.fetch` 发出，地址仍按 `ROOTSTOCK_URL` 拼接；浏览器照旧直连网关。`GET /api/operator/health` 的 `rootstockVia` 显示实际走的是哪条路。
+- **Rootstock → Host**：Rootstock 不取 Host 的 JWKS（登记租户时公钥是内联的），但 App 经 `env.RS.host()` 调用 `/host/v1`（用户目录、组织单元、平台 App 的推送）时，Rootstock 直接请求登记的 `hostUrl`，没有服务绑定可用。所以 **Host 必须使用自定义域名，或者部署在与 Rootstock 不同账户的 workers.dev 下**。同账户 workers.dev 上的预发布中，这些 Host 接口会失败（例如通知推送），其余功能不受影响。
 
 ## 1. 创建资源
 
