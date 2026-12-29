@@ -41,6 +41,31 @@ describe("operator", () => {
     expect((await h.createTenant()).status).toBe(409);
   });
 
+  it("does not take over a Rootstock tenant of another host, unless told to", async () => {
+    h.rootstock.tenants.set("beta", { tenantId: "beta", issuer: "https://preview.example/t/beta", hostUrl: "https://beta.preview.example/host/v1" });
+    const create = (extra: object = {}) => h.request("/api/operator/tenants", { body: { id: "beta", name: "Beta", admin: { login: "root", name: "Root", password: PASSWORD }, ...extra }, headers: { authorization: "Bearer operator-key" }, origin: null });
+    const r = await create();
+    expect(r.status).toBe(409);
+    expect(r.json.error.detail.rootstock).toEqual({ issuer: "https://preview.example/t/beta", hostUrl: "https://beta.preview.example/host/v1" });
+    expect(h.rootstock.tenants.get("beta")!.issuer).toBe("https://preview.example/t/beta");
+    expect(h.rootstock.calls.some((c) => c.method === "PUT" && c.path === "/v1/tenants/beta")).toBe(false);
+    expect((await create({ adopt: "yes" })).status).toBe(400);
+
+    expect((await create({ adopt: true })).status).toBe(201);
+    expect(h.rootstock.tenants.get("beta")!.issuer).toBe("https://host.test/t/beta");
+    const audit = await h.env.DB.prepare("SELECT data FROM audit WHERE tenant_id = 'beta' AND action = 'tenant.create'").first<{ data: string }>();
+    expect(JSON.parse(audit!.data).adoptedFrom).toBe("https://preview.example/t/beta");
+  });
+
+  it("keeps an adopted Rootstock tenant when creating fails", async () => {
+    h.rootstock.tenants.set("beta", { tenantId: "beta", issuer: "https://preview.example/t/beta" });
+    h.rootstock.refused.add("PUT /v1/host-scopes");
+    const r = await h.request("/api/operator/tenants", { body: { id: "beta", name: "Beta", admin: { login: "root", name: "Root", password: PASSWORD }, adopt: true }, headers: { authorization: "Bearer operator-key" }, origin: null });
+    expect(r.status).toBeGreaterThanOrEqual(500);
+    expect(h.rootstock.tenants.has("beta")).toBe(true);
+    expect(h.rootstock.calls.some((c) => c.method === "DELETE" && c.path === "/v1/tenants/beta")).toBe(false);
+  });
+
   it("takes the tenant from a header only locally, or in a preview that allows it", async () => {
     const health = (env: object) => h.app.fetch(new Request("https://preview.example.com/api/health"), { ...h.env, ...env });
     const refused = await health({});

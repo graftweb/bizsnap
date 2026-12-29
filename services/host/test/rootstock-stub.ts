@@ -63,6 +63,8 @@ export function createRootstockStub() {
   /** What each app's grant lacks for its packages (GET packages/{digest}/auth-requests, requireGrant); nothing when absent. */
   const missing = new Map<string, StubMissing>();
   const groups = new Map<string, StubGroup>();
+  /** Registered tenants, by id. */
+  const tenants = new Map<string, Record<string, unknown>>();
   /** Calls answered with a 500, by "<method> <path>". */
   const refused = new Set<string>();
   const lacks = (id: string) => {
@@ -180,6 +182,20 @@ export function createRootstockStub() {
         }
         if (rest === "data" && req.method === "DELETE") return Response.json({ appId: id });
       }
+      const tm = /^\/v1\/tenants\/([^/]+)$/.exec(p);
+      if (tm) {
+        const id = decodeURIComponent(tm[1]!);
+        if (req.method === "PUT") {
+          tenants.set(id, { ...(body as object), tenantId: id });
+          return Response.json(tenants.get(id));
+        }
+        if (!tenants.has(id)) return error(404, "E_NOT_FOUND");
+        if (req.method === "GET") return Response.json(tenants.get(id));
+        if (req.method === "DELETE") {
+          tenants.delete(id);
+          return new Response(null, { status: 204 });
+        }
+      }
       if (p === "/v1/deployment-groups" && req.method === "POST") {
         const items = (body as { items: { appId: string; digest: string; expectedActive?: string | null }[] }).items;
         for (const it of items) {
@@ -235,5 +251,5 @@ export function createRootstockStub() {
       return Response.json(body && typeof body === "object" ? body : {});
     },
   };
-  return { fetcher: fetcher as unknown as Fetcher, calls, apps, failing, missing, groups, refused, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
+  return { fetcher: fetcher as unknown as Fetcher, calls, apps, failing, missing, groups, refused, tenants, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
 }
