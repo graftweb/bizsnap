@@ -1,0 +1,9 @@
+{
+  "graft": 1,
+  "id": "example.demo.web",
+  "version": "0.1.0",
+  "name": "Demo",
+  "entry": "/index.html",
+  "routes": { "mode": "spa", "fallback": "/index.html" },
+  "routing": { "bindable": true }
+}

@@ -1,0 +1,53 @@
+import { useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router";
+import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
+import { useShell } from "../shell/context";
+import { BottomNav } from "./BottomNav";
+import { Sidebar, SidebarItems } from "./Sidebar";
+import { TopBar } from "./TopBar";
+
+/** Top bar, sidebar (a drawer on phones), the main area, and the bottom navigation on phones. */
+export function AppLayout() {
+  const { ui, t, session } = useShell();
+  const [railOpen, setRailOpen] = useState(false);
+  const location = useLocation();
+  // A navigation closes whatever floats over the content.
+  useEffect(() => {
+    ui.setDrawerOpen(false);
+    setRailOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
+  return (
+    <div className="flex h-full flex-col">
+      <TopBar />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar railOpen={railOpen} setRailOpen={setRailOpen} />
+        <main className="relative min-w-0 flex-1 overflow-hidden" data-testid="main">
+          <Outlet />
+        </main>
+      </div>
+      <BottomNav />
+      <Sheet open={ui.drawerOpen} onOpenChange={ui.setDrawerOpen}>
+        <SheetContent side="left" aria-describedby={undefined}>
+          <SheetTitle className="flex h-[52px] items-center border-b px-4 text-sm font-semibold">{session.tenant.name || t("app.name")}</SheetTitle>
+          <SidebarItems onNavigate={() => ui.setDrawerOpen(false)} />
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+/** A Shell page: scrolls inside the main area. */
+export function Page({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="absolute inset-0 overflow-y-auto">
+      <div className="mx-auto w-full max-w-6xl p-4 md:p-6">
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          {actions}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}

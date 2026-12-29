@@ -1,0 +1,75 @@
+// A small bindable app with its own History API router. It uses the Graft SDK the runtime origin serves to call
+// the BizSnap Shell (bizsnap.ui, bizsnap.nav, bizsnap.perm) and follows the Shell's theme.
+import { connect } from "/__graft/sdk/app.js";
+
+const view = document.getElementById("view");
+let app = null;
+
+function applyTheme(ctx) {
+  const dark = ctx?.theme?.mode === "dark";
+  document.documentElement.classList.toggle("dark", dark);
+}
+
+// Graft mirrors the title the app reports with setTitle (not document.title by itself).
+function setTitle(title) {
+  document.title = title;
+  app?.setTitle(title);
+}
+
+function link(href, text) {
+  return '<a href="' + href + '" data-link>' + text + "</a>";
+}
+
+function render() {
+  const path = location.pathname;
+  let m;
+  if (path.startsWith("/widgets/summary")) {
+    view.className = "widget";
+    view.innerHTML = '<span class="muted">Items</span><strong data-testid="widget-count">3</strong>';
+    return;
+  }
+  view.className = "";
+  if ((m = /^\/items\/(\d+)$/.exec(path))) {
+    setTitle("Item " + m[1]);
+    view.innerHTML =
+      '<h1 data-testid="title">Item ' + m[1] + "</h1>" +
+      "<p>" + link("/", "Back to the list") + "</p>" +
+      '<p><button id="toast">Toast</button><button id="confirm">Confirm</button>' +
+      '<button id="nav">Shell settings</button><button id="perm">Ask permission</button></p>' +
+      '<p id="out" class="muted"></p>';
+    const out = document.getElementById("out");
+    const call = (name, ...args) => (app ? app.call("host", name, ...args) : Promise.reject(new Error("not in a host")));
+    const show = (p) => p.then((v) => (out.textContent = JSON.stringify(v ?? null)), (e) => (out.textContent = e.code + ": " + e.message));
+    document.getElementById("toast").onclick = () => show(call("bizsnap.ui.toast", { title: "Saved item " + m[1], level: "success" }));
+    document.getElementById("confirm").onclick = () => show(call("bizsnap.ui.confirm", { title: "Delete item " + m[1] + "?", destructive: true }));
+    document.getElementById("nav").onclick = () => show(call("bizsnap.nav.open", { path: "/settings" }));
+    document.getElementById("perm").onclick = () =>
+      show(app.with({ timeoutMs: 0 }).call("host", "bizsnap.perm.request", ["app:bizsnap.platform:notify.send"], { reason: "To tell you about item " + m[1] }));
+    return;
+  }
+  setTitle("Demo");
+  view.innerHTML =
+    '<h1 data-testid="title">Items</h1><ul>' +
+    [1, 2, 3].map((i) => "<li>" + link("/items/" + i, "Item " + i) + "</li>").join("") +
+    "</ul>";
+}
+
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-link]");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  history.pushState(null, "", a.getAttribute("href"));
+  render();
+});
+addEventListener("popstate", render);
+
+render();
+try {
+  app = await connect();
+  app.setTitle(document.title);
+  applyTheme(app.context);
+  app.onContext(applyTheme);
+  app.ready();
+} catch (e) {
+  console.warn("demo: not connected to a host", e);
+}

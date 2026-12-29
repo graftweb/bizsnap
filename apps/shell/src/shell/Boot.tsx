@@ -1,0 +1,263 @@
+import type { Localized } from "@bizsnap/manifest";
+import { Perm, type ShortcutInfo, type ToastOptions } from "@bizsnap/sdk";
+import type { GraftHost } from "@graftweb/host";
+import { GraftHostProvider } from "@graftweb/react/host";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createBrowserRouter } from "react-router";
+import { RouterProvider } from "react-router/dom";
+import { toast } from "sonner";
+import { ApiError } from "../api/http";
+import { DEFAULT_PREFS, type Catalog, type Prefs, type Session, type ShellApi } from "../api/types";
+import { EMPTY_INDEX, indexCatalog, matchRoute, type CatalogIndex } from "../catalog";
+import { Toaster } from "../components/ui/sonner";
+import { TooltipProvider } from "../components/ui/tooltip";
+import { AuditSink } from "../graft/audit";
+import { syncCatalog, type SyncAction } from "../graft/catalog-sync";
+import { exposeShellContracts, type WidgetFrame } from "../graft/contracts";
+import { createShellHost } from "../graft/host";
+import { PermissionBroker } from "../graft/permissions";
+import { translator, uiLocale } from "../i18n";
+import { localize } from "../lib/localize";
+import { LoginPage } from "../pages/Login";
+import { routes } from "../routes";
+import { AppStatusStore, ShellContext, type ShellContextValue } from "./context";
+import { DialogQueue } from "./dialogs";
+import { HostDialogs } from "./HostDialogs";
+import { Splash } from "./Splash";
+import { applyTheme, resolveTheme, systemDark } from "./theme";
+
+/** Signs the user in, then runs the Shell for that session. */
+export function Boot({ api }: { api: ShellApi }) {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  useEffect(() => {
+    api.session().then(setSession, () => setSession(null));
+  }, [api]);
+  if (session === undefined) return <Splash />;
+  if (session === null) return <LoginPage api={api} onSignedIn={setSession} />;
+  return <SignedIn key={session.user.id} api={api} session={session} onSignedOut={() => setSession(null)} />;
+}
+
+function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Session; onSignedOut: () => void }) {
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [prefs, setPrefs] = useState<Prefs | null>(null);
+  const [host, setHost] = useState<GraftHost | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
+  const [dark, setDark] = useState(systemDark);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const index = useMemo(() => (catalog ? indexCatalog(catalog) : EMPTY_INDEX), [catalog]);
+  const indexRef = useRef<CatalogIndex>(index);
+  indexRef.current = index;
+
+  const locale = uiLocale(prefs?.locale ?? session.user.locale ?? navigator.language);
+  const t = useMemo(() => translator(locale), [locale]);
+  const themePref = prefs?.theme ?? DEFAULT_PREFS.theme;
+  const theme = resolveTheme(themePref, dark);
+  const text = useCallback((v: Localized | undefined) => localize(v, locale), [locale]);
+
+  const [dialogs] = useState(() => new DialogQueue());
+  const [status] = useState(() => new AppStatusStore());
+  const [widgets] = useState(() => new Map<string, WidgetFrame>());
+  const [router] = useState(() => createBrowserRouter(routes));
+  const textRef = useRef(text);
+  textRef.current = text;
+  const appName = useCallback((appId: string) => text(indexRef.current.appPackage.get(appId)?.name) || appId, [text]);
+  const appNameRef = useRef(appName);
+  appNameRef.current = appName;
+
+  const [broker] = useState(
+    () =>
+      new PermissionBroker({
+        appPermissions: (a) => api.appPermissions(a),
+        grant: (r) => api.grant(r),
+        prompt: (p) => dialogs.show({ kind: "permission", appName: appNameRef.current(p.appId), prompt: p }),
+        changed: (appId, change) => hostRef.current?.emit(Perm.events.changed.name, change, { to: appId }),
+        text: (v) => textRef.current(v),
+      }),
+  );
+  const hostRef = useRef<GraftHost | null>(null);
+
+  // Catalog and preferences.
+  useEffect(() => {
+    let live = true;
+    Promise.all([api.catalog(), api.prefs().catch(() => DEFAULT_PREFS)]).then(
+      ([c, p]) => {
+        if (!live) return;
+        setCatalog(c);
+        setPrefs(p);
+      },
+      (e: unknown) => live && setFailure(e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  // The Graft host, once per session.
+  useEffect(() => {
+    let created: GraftHost | undefined;
+    let live = true;
+    createShellHost({ index: () => indexRef.current, theme: { mode: theme }, locale }).then(
+      (h) => {
+        created = h;
+        if (!live) return void h.dispose();
+        hostRef.current = h;
+        setHost(h);
+      },
+      (e: unknown) => live && setFailure(e),
+    );
+    return () => {
+      live = false;
+      hostRef.current = null;
+      void created?.dispose();
+    };
+    // The host keeps up with theme and locale through setContext below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The Shell's contracts.
+  useEffect(() => {
+    if (!host) return;
+    const audit = new AuditSink((entries) => api.audit(entries));
+    const off = exposeShellContracts(host, {
+      index: () => indexRef.current,
+      user: () => session.user,
+      navigate: (path, o) => void router.navigate(path, { replace: o.replace === true }),
+      openTab: (path) => void window.open(path, "_blank", "noopener"),
+      toast: (appId, o) => showToast(o, appNameRef.current(appId)),
+      confirm: (appId, options) => dialogs.show({ kind: "confirm", appName: appNameRef.current(appId), options }),
+      shortcut: (_appId, key) => shellShortcut(key, { openDrawer: () => setDrawerOpen(true), closeAll: () => setDrawerOpen(false), apps: () => void router.navigate("/apps") }),
+      permissions: broker,
+      audit: (e) => audit.add(e),
+      widget: (instanceId) => widgets.get(instanceId),
+    });
+    return () => {
+      off();
+      void audit.flush();
+    };
+  }, [host, api, session, router, dialogs, broker, widgets]);
+
+  // CatalogSync: the app on screen first, then the rest.
+  useEffect(() => {
+    if (!host || !catalog) return;
+    let live = true;
+    const apps = catalog.packages.flatMap((p) => p.apps);
+    for (const a of apps) if (status.get(a.appId) !== "ready") status.set(a.appId, "pending");
+    const first = matchRoute(indexRef.current, location.pathname)?.app;
+    const onAction = (a: SyncAction) => {
+      if (!live) return;
+      if (a.type === "failed") status.set(a.appId, "failed", a.error);
+      else if (a.type !== "removed") status.set(a.appId, "ready");
+    };
+    (async () => {
+      if (first) await syncCatalog(host.apps, apps.filter((a) => a.appId === first), { onAction, keep: () => true });
+      const actions = await syncCatalog(host.apps, apps, { onAction });
+      if (live && actions.some((a) => a.type === "failed")) toast.error(t("sync.failed"));
+    })().catch((e: unknown) => live && toast.error(t("sync.failed"), { description: String(e) }));
+    return () => {
+      live = false;
+    };
+  }, [host, catalog, status, t]);
+
+  // Theme: the Shell page and every app.
+  useEffect(() => {
+    applyTheme(themePref, theme);
+    host?.setContext({ theme: { mode: theme } });
+  }, [host, themePref, theme]);
+  useEffect(() => {
+    if (themePref !== "system" || typeof matchMedia !== "function") return;
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const on = () => setDark(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [themePref]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    host?.setContext({ locale });
+  }, [host, locale]);
+
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const updatePrefs = useCallback(
+    (change: (p: Prefs) => Prefs) => {
+      const next = change(prefsRef.current ?? DEFAULT_PREFS);
+      prefsRef.current = next;
+      setPrefs(next);
+      api.savePrefs(next).catch((e: unknown) => toast.error(String(e)));
+    },
+    [api],
+  );
+
+  const logout = useCallback(async () => {
+    dialogs.clear();
+    await api.logout().catch(() => undefined);
+    onSignedOut();
+  }, [api, dialogs, onSignedOut]);
+
+  if (failure) return <Splash error={failure instanceof ApiError ? failure.message : String(failure)} />;
+  if (!host || !catalog || !prefs) return <Splash />;
+
+  const value: ShellContextValue = {
+    api,
+    session,
+    host,
+    index,
+    prefs,
+    updatePrefs,
+    locale,
+    t,
+    text,
+    theme,
+    dialogs,
+    broker,
+    status,
+    widgets,
+    appName,
+    logout,
+    ui: { drawerOpen, setDrawerOpen, title, setTitle },
+  };
+  return (
+    <ShellContext.Provider value={value}>
+      <GraftHostProvider host={host}>
+        <TooltipProvider delayDuration={300}>
+          <RouterProvider router={router} />
+          <HostDialogs />
+          <Toaster theme={theme} />
+        </TooltipProvider>
+      </GraftHostProvider>
+    </ShellContext.Provider>
+  );
+}
+
+/** A toast for an app: resolves true when its action was pressed, false when it closed otherwise. */
+function showToast(o: ToastOptions, appName: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v: boolean) => {
+      if (done) return;
+      done = true;
+      resolve(v);
+    };
+    const show = o.level ? toast[o.level] : toast;
+    show(o.title, {
+      description: o.description ? appName + " · " + o.description : appName,
+      duration: o.durationMs === 0 ? Infinity : (o.durationMs ?? 5000),
+      ...(o.action ? { action: { label: o.action.label, onClick: () => finish(true) } } : {}),
+      onDismiss: () => finish(false),
+      onAutoClose: () => finish(false),
+    });
+  });
+}
+
+/** The Shell's global shortcuts, also when an app has the focus and forwards the key. */
+function shellShortcut(key: ShortcutInfo, ui: { openDrawer(): void; closeAll(): void; apps(): void }): boolean {
+  if ((key.metaKey || key.ctrlKey) && key.key.toLowerCase() === "k") {
+    ui.apps();
+    return true;
+  }
+  if (key.key === "Escape") {
+    ui.closeAll();
+    return true;
+  }
+  return false;
+}

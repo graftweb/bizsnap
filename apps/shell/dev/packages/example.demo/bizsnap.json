@@ -1,0 +1,25 @@
+{
+  "bizsnap": 1,
+  "id": "example.demo",
+  "version": "0.1.0",
+  "name": { "zh-CN": "示例", "en": "Demo" },
+  "description": { "zh-CN": "开发用示例包", "en": "An example package for development" },
+  "apps": [{ "id": "example.demo.web", "graft": "apps/example.demo.web.graft" }],
+  "routes": [{ "path": "/demo", "app": "example.demo.web", "title": true, "hostParams": ["lang"] }],
+  "widgets": [
+    {
+      "id": "summary",
+      "app": "example.demo.web",
+      "route": "/widgets/summary",
+      "title": { "zh-CN": "示例概览", "en": "Demo summary" },
+      "size": { "default": [4, 3], "min": [3, 2], "max": [12, 6] }
+    }
+  ],
+  "shortcuts": [
+    { "id": "home", "title": { "zh-CN": "示例", "en": "Demo" }, "path": "/demo" },
+    { "id": "item-2", "title": { "zh-CN": "示例条目 2", "en": "Demo item 2" }, "path": "/demo/items/2", "group": { "zh-CN": "快速操作", "en": "Quick actions" } }
+  ],
+  "delegated": {
+    "app:bizsnap.platform:notify.send": { "reason": { "zh-CN": "在条目变化时通知你", "en": "Notify you when an item changes" } }
+  }
+}
