@@ -29,6 +29,11 @@ export interface Env {
   GRAFT_RUNTIME_ORIGIN?: string;
   /** Prefix of the issuer of every tenant's user assertions: <ISSUER_BASE>/t/<tenant>. */
   ISSUER_BASE: string;
+  /**
+   * The Rootstock location hint of tenants created without one (wnam, enam, sam, weur, eeur, apac, oc, afr, me):
+   * where their data is created on Cloudflare. Unset or empty: no hint.
+   */
+  DEFAULT_TENANT_LOCATION?: string;
   /** Rootstock's operator key, to register tenants. */
   ROOTSTOCK_OPERATOR_KEY?: string;
   /** The key of this service's operator API. */

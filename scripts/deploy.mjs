@@ -151,7 +151,7 @@ async function check() {
 
 async function main() {
   if (cfg.tenantHeader) console.log('"header" mode: a preview whose callers pick their tenant; never use it for production');
-  console.log(`deployment "${cfg.name}": Worker ${cfg.workerName}, ${cfg.tenantMode} mode, ${cfg.tenantMode === "subdomain" ? "*." + cfg.baseDomain : cfg.publicUrl}, Rootstock ${cfg.rootstockUrl}, placement ${cfg.placement}`);
+  console.log(`deployment "${cfg.name}": Worker ${cfg.workerName}, ${cfg.tenantMode} mode, ${cfg.tenantMode === "subdomain" ? "*." + cfg.baseDomain : cfg.publicUrl}, Rootstock ${cfg.rootstockUrl}, placement ${cfg.placement}, new tenants' location ${cfg.defaultTenantLocation ?? "none"}`);
   if (flags.check) return check();
   if (!flags["dry-run"] && !process.env.CLOUDFLARE_API_TOKEN) console.log("(no CLOUDFLARE_API_TOKEN: wrangler uses its own login)");
 
