@@ -27,6 +27,8 @@ export interface PlanPermission {
   /** Not given to this app by the installed version. */
   new: boolean;
   kind: "app" | "delegate";
+  /** Approved by an administrator for the installed version (planFor; only for what needs approval). */
+  approved?: boolean;
 }
 
 export interface InstallPlan {
@@ -35,7 +37,8 @@ export interface InstallPlan {
   apps: { appId: string; frontEnd: boolean; backEnd: boolean; change: "add" | "update" | "remove" | "same" }[];
   appPermissions: PlanPermission[];
   needsApproval: PlanPermission[];
-  delegated: (PlanPermission & { reason?: Localized; preTrustable: boolean })[];
+  /** preTrusted: trusted for every user now (planFor). */
+  delegated: (PlanPermission & { reason?: Localized; preTrustable: boolean; preTrusted?: boolean })[];
   secrets: { appId: string; name: string; required: boolean; reason?: string; set: boolean }[];
   resources: { appId: string; binding: string; type: string; quota?: number | string }[];
   roles: { id: string; name?: Localized; permissions: string[] }[];

@@ -81,6 +81,8 @@ export interface PlanPermission {
   permission: string;
   new: boolean;
   kind: "app" | "delegate";
+  /** Approved for the installed version. */
+  approved?: boolean;
 }
 
 export interface InstallPlan {
@@ -89,7 +91,7 @@ export interface InstallPlan {
   apps: { appId: string; frontEnd: boolean; backEnd: boolean; change: "add" | "update" | "remove" | "same" }[];
   appPermissions: PlanPermission[];
   needsApproval: PlanPermission[];
-  delegated: (PlanPermission & { reason?: Localized; preTrustable: boolean })[];
+  delegated: (PlanPermission & { reason?: Localized; preTrustable: boolean; preTrusted?: boolean })[];
   secrets: { appId: string; name: string; required: boolean; reason?: string; set: boolean }[];
   resources: { appId: string; binding: string; type: string; quota?: number | string }[];
   roles: { id: string; name?: Localized; permissions: string[] }[];

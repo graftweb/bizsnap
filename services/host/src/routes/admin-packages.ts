@@ -26,6 +26,15 @@ export async function planFor(c: Ctx, t: TenantRow, id: string, version: string)
     secretsSet[a.id] = await admin.listSecrets(a.id).then((p) => p.items.filter((s) => s.set).map((s) => s.name), () => []);
   }
   const plan = makePlan({ manifest: target.manifest, apps: target.check.apps, issues: target.check.issues, installed: await installedPackages(c.env.DB, t.id), ...(previous ? { previous: { version: previous.manifest.version, apps: previous.check.apps } } : {}), secretsSet });
+  if (inst) {
+    // The decisions in effect, so that an upgrade can keep them: the approvals of the job that put the installed
+    // version in place, and the trust of now (which the package page also changes).
+    const last = await first<{ input: string }>(c.env.DB, "SELECT input FROM jobs WHERE tenant_id = ? AND package_id = ? AND version = ? AND kind != 'uninstall' AND status = 'succeeded' ORDER BY started_at DESC LIMIT 1", t.id, id, inst.version);
+    const approved = new Set(json<{ approve?: string[] }>(last?.input, {}).approve ?? []);
+    const trusted = new Set((await all<{ app_id: string; permission: string }>(c.env.DB, "SELECT app_id, permission FROM pretrusted WHERE tenant_id = ?", t.id)).map(qualified2));
+    for (const p of plan.needsApproval) if (approved.has(qualified(p))) p.approved = true;
+    for (const d of plan.delegated) if (trusted.has(qualified(d))) d.preTrusted = true;
+  }
   return { plan, target, ...(previous ? { previous } : {}) };
 }
 
