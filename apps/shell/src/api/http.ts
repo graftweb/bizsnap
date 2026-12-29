@@ -1,4 +1,7 @@
 import type { PermissionResult } from "@bizsnap/sdk";
+import { shellBackend, TokenCache, type Backend } from "../graft/backend";
+import { eventStream } from "./events";
+import { PLATFORM_APP, PlatformPrefs, sendAudit } from "./platform";
 import type { AppPermissions, Catalog, GrantRequest, Prefs, Session, ShellApi, TokenResponse } from "./types";
 import { DEFAULT_PREFS } from "./types";
 
@@ -13,8 +16,6 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
-
-const PREFS_KEY = "bizsnap.prefs";
 
 /** The host backend over HTTP: same origin, session cookie, JSON bodies (the backend's CSRF rule). */
 export function httpApi(base = "/api"): ShellApi {
@@ -32,15 +33,51 @@ export function httpApi(base = "/api"): ShellApi {
     return json as T;
   };
   const enc = encodeURIComponent;
+  const rootstockToken = (r: { azp?: string; target: string; narrow?: string }) => req<TokenResponse>("POST", "/rootstock-token", r);
+  // The Shell's own tokens: for the platform app, without azp, or with the app an audit entry came from.
+  const tokens = new TokenCache(rootstockToken);
+  const platform = new PlatformPrefs(shellBackend(tokens, { target: PLATFORM_APP }));
+  const auditBackends = new Map<string, Backend>();
+
+  // Preferences live in the platform app. Where it cannot be reached (not deployed yet, the gateway down), they
+  // stay in this browser, so that the Shell keeps working.
+  let user = "";
+  const localKey = () => "bizsnap.prefs." + user;
+  const local = {
+    load: (): Prefs => ({ ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(localKey()) ?? "{}") as Partial<Prefs>) }),
+    save: (p: Prefs) => localStorage.setItem(localKey(), JSON.stringify(p)),
+  };
+  let usePlatform = true;
+  const signedIn = (s: Session) => {
+    user = s.user.id;
+    return s;
+  };
+
   return {
-    session: () => req<Session>("GET", "/auth/session").catch((e: unknown) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
-    login: (login, password) => req<Session>("POST", "/auth/login", { login, password }),
-    logout: () => req<void>("POST", "/auth/logout", {}),
+    session: () =>
+      req<Session>("GET", "/auth/session").then(signedIn, (e: unknown) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
+    login: (login, password) => req<Session>("POST", "/auth/login", { login, password }).then(signedIn),
+    logout: () => {
+      tokens.invalidate();
+      auditBackends.clear();
+      return req<void>("POST", "/auth/logout", {});
+    },
+    changePassword: (current, next) => req<void>("POST", "/auth/password", { current, next }),
     catalog: () => req<Catalog>("GET", "/catalog"),
-    // Preferences belong to the platform app's /prefs; until the Shell reaches it, they stay in this browser.
-    prefs: async () => ({ ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Partial<Prefs>) }),
+    prefs: async () => {
+      try {
+        const p = await platform.load();
+        usePlatform = true;
+        return p;
+      } catch (e) {
+        console.warn("bizsnap: preferences stay in this browser, the platform app is out of reach", e);
+        usePlatform = false;
+        return local.load();
+      }
+    },
     savePrefs: async (prefs) => {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      local.save(prefs);
+      if (usePlatform) await platform.save(prefs);
       return prefs;
     },
     appPermissions: (appId) => req<AppPermissions>("GET", "/permissions?app=" + enc(appId)),
@@ -48,10 +85,17 @@ export function httpApi(base = "/api"): ShellApi {
     grant: (r: GrantRequest) => req<PermissionResult>("POST", "/permissions/grant", r),
     revoke: (appId, permissions) => req<void>("DELETE", "/permissions/" + enc(appId), permissions ? { permissions } : {}),
     myPermissions: () => req<{ items: AppPermissions[] }>("GET", "/me/permissions").then((r) => r.items),
-    // Business audit goes to the platform app; until the Shell reaches it, entries are only logged.
-    audit: async (entries) => {
-      if (import.meta.env.DEV) console.info("bizsnap audit", entries);
-    },
-    rootstockToken: (r) => req<TokenResponse>("POST", "/rootstock-token", r),
+    audit: (entries) =>
+      sendAudit((appId) => {
+        let b = auditBackends.get(appId);
+        if (!b) auditBackends.set(appId, (b = shellBackend(tokens, { azp: appId, target: PLATFORM_APP })));
+        return b;
+      }, entries),
+    events: (on) =>
+      eventStream(base + "/events", (e) => {
+        if (e.type === "permissions.changed") tokens.invalidate(e.data.app);
+        on(e);
+      }),
+    rootstockToken,
   };
 }

@@ -27,12 +27,12 @@ export function checkAuditEntry(entry: unknown): AuditEntry {
   return out;
 }
 
-/** Collects audit entries and sends them in batches. */
+/** Collects audit entries and sends them in batches; send returns the entries to try again. */
 export class AuditSink {
   #pending: ShellAuditEntry[] = [];
   #timer: ReturnType<typeof setTimeout> | undefined;
   constructor(
-    private readonly send: (entries: ShellAuditEntry[]) => Promise<void>,
+    private readonly send: (entries: ShellAuditEntry[]) => Promise<ShellAuditEntry[] | void>,
     private readonly delayMs = 2000,
     private readonly max = 50,
   ) {}
@@ -43,16 +43,28 @@ export class AuditSink {
     else this.#timer ??= setTimeout(() => void this.flush(), this.delayMs);
   }
 
+  /** Stops retrying (the session ended). */
+  dispose(): void {
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
+    this.#pending = [];
+  }
+
   async flush(): Promise<void> {
     clearTimeout(this.#timer);
     this.#timer = undefined;
     const batch = this.#pending.splice(0);
     if (batch.length === 0) return;
+    let again: ShellAuditEntry[];
     try {
-      await this.send(batch);
+      again = (await this.send(batch)) ?? [];
     } catch {
-      // Kept for the next flush, up to a bound, so that a backend outage does not lose them nor grow without end.
-      this.#pending.unshift(...batch.slice(-500));
+      again = batch;
+    }
+    // Kept for the next flush, up to a bound, so that a backend outage does not lose them nor grow without end.
+    if (again.length > 0) {
+      this.#pending.unshift(...again.slice(-500));
+      this.#timer ??= setTimeout(() => void this.flush(), this.delayMs * 15);
     }
   }
 }

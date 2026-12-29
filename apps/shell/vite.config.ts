@@ -3,6 +3,7 @@ import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { graftRuntime } from "@graftweb/vite-plugin";
 import { defineConfig } from "vite";
+import { devGateway } from "./dev/gateway";
 import { devPackages } from "./dev/packages-plugin";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -10,7 +11,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const hostUrl = process.env.BIZSNAP_HOST_URL;
 
 export default defineConfig({
-  plugins: [react(), tailwind(), graftRuntime(), devPackages()],
+  plugins: [react(), tailwind(), graftRuntime(), devGateway(), devPackages()],
   resolve: {
     alias: {
       "@": here("./src"),

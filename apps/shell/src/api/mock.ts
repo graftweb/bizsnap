@@ -5,12 +5,13 @@
 import type { PermissionResult, UserInfo } from "@bizsnap/sdk";
 import { covers } from "@bizsnap/sdk";
 import { ApiError } from "./http";
-import type { AppPermissions, Catalog, CatalogPackage, Localized, Prefs, Session, ShellApi } from "./types";
+import type { AppPermissions, Catalog, CatalogPackage, Localized, Prefs, Session, ShellApi, ShellEvent } from "./types";
 import { DEFAULT_PREFS } from "./types";
 
 interface MockAccount {
   password: string;
   admin: boolean;
+  mustChangePassword?: boolean;
   user: UserInfo;
 }
 
@@ -26,6 +27,12 @@ const ACCOUNTS: Record<string, MockAccount> = {
     admin: false,
     user: { id: "u-demo", name: "Demo User", email: "demo@example.com", locale: "zh-CN", timeZone: "Asia/Shanghai", roles: ["member"], tenant: TENANT },
   },
+  newbie: {
+    password: "newbie",
+    admin: false,
+    mustChangePassword: true,
+    user: { id: "u-newbie", name: "New User", locale: "zh-CN", timeZone: "Asia/Shanghai", roles: ["member"], tenant: TENANT },
+  },
 };
 
 /** The dev catalog carries each package's delegated permissions, which the real backend keeps to itself. */
@@ -37,6 +44,14 @@ interface Choices {
 }
 
 const SESSION_KEY = "bizsnap.mock.session";
+const PASSWORD_KEY = "bizsnap.mock.password.";
+
+/** Pushed events of the simulated backend; the end-to-end tests push their own through window.__bizsnapMock. */
+const listeners = new Set<(e: ShellEvent) => void>();
+function push(e: ShellEvent): void {
+  for (const l of listeners) l(e);
+}
+if (import.meta.env.DEV) (globalThis as { __bizsnapMock?: unknown }).__bizsnapMock = { push };
 
 export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
   const store = {
@@ -58,6 +73,7 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
     user: acc.user,
     tenant: TENANT,
     admin: acc.admin,
+    mustChangePassword: acc.mustChangePassword === true && !sessionStorage.getItem(PASSWORD_KEY + acc.user.id),
     expiresAt: new Date(Date.now() + 7 * 864e5).toISOString(),
   });
   let catalog: Promise<DevPackage[]> | undefined;
@@ -95,6 +111,16 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
     async logout() {
       sessionStorage.removeItem(SESSION_KEY);
     },
+    async changePassword(currentPassword, next) {
+      const acc = current();
+      if (currentPassword !== acc.password) throw new ApiError(401, "E_UNAUTHENTICATED", "wrong password");
+      if (next.length < 10) throw new ApiError(400, "E_INVALID", "the new password needs at least 10 characters");
+      sessionStorage.setItem(PASSWORD_KEY + acc.user.id, "1");
+    },
+    events(on) {
+      listeners.add(on);
+      return () => listeners.delete(on);
+    },
     async catalog(): Promise<Catalog> {
       current();
       catalog = undefined;
@@ -121,10 +147,13 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
       c.consented = [...c.consented.filter((x) => !ok.includes(x.permission)), ...ok.map((permission) => ({ permission, at }))];
       if (remember) c.denied = [...new Set([...c.denied, ...deny])];
       store.set(choicesKey(app), c);
+      if (ok.length > 0) setTimeout(() => push({ type: "permissions.changed", data: { app, granted: ok, revoked: [] } }), 50);
       return { granted: ok, denied: [...deny, ...allow.filter((p) => !ok.includes(p))] };
     },
     async revoke(appId, permissions) {
       const c = store.get<Choices>(choicesKey(appId), { consented: [], denied: [] });
+      const revoked = permissions ?? c.consented.map((x) => x.permission);
+      setTimeout(() => push({ type: "permissions.changed", data: { app: appId, granted: [], revoked } }), 50);
       if (permissions) c.consented = c.consented.filter((x) => !permissions.includes(x.permission));
       else store.set(choicesKey(appId), { consented: [], denied: [] });
       if (permissions) store.set(choicesKey(appId), c);
@@ -141,8 +170,12 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
       const all = store.get<unknown[]>("bizsnap.mock.audit", []);
       store.set("bizsnap.mock.audit", [...all, ...entries].slice(-500));
     },
-    async rootstockToken() {
-      throw new ApiError(502, "E_UPSTREAM", "the development backend has no Rootstock gateway");
+    // The dev server's stand-in gateway (dev/gateway.ts) reads this token as it is: what the app may do, in clear.
+    async rootstockToken({ azp, target }) {
+      current();
+      const granted = azp ? (await info(azp)).granted : [];
+      const claims = { sub: current().user.id, azp: azp ?? null, target, granted };
+      return { access_token: btoa(JSON.stringify(claims)), expires_in: 120, scope: granted.join(" "), gateway: location.origin + "/__dev/gateway/" + TENANT.id };
     },
   };
 }

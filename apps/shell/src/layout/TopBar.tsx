@@ -4,6 +4,7 @@ import { BellIcon, LogOutIcon, MenuIcon, MonitorIcon, MoonIcon, SearchIcon, Sett
 import { Link, useNavigate } from "react-router";
 import type { ThemePreference } from "../api/types";
 import { useShell } from "../shell/context";
+import { useNotifications } from "../shell/notifications";
 
 export function TopBar() {
   const { t, session, prefs, updatePrefs, logout, ui } = useShell();
@@ -29,11 +30,7 @@ export function TopBar() {
           <kbd className="ml-auto rounded border bg-muted px-1.5 text-[11px] max-xl:hidden">⌘K</kbd>
         </Button>
       </div>
-      <Tip label={t("top.notifications")} side="bottom">
-        <Button variant="ghost" size="icon" aria-label={t("top.notifications")}>
-          <BellIcon />
-        </Button>
-      </Tip>
+      <NotificationsMenu />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="rounded-full" aria-label={session.user.name} data-testid="user-menu">
@@ -72,5 +69,51 @@ export function TopBar() {
         </DropdownMenuContent>
       </DropdownMenu>
     </header>
+  );
+}
+
+function NotificationsMenu() {
+  const { t, notifications, appName } = useShell();
+  const navigate = useNavigate();
+  const { items, unread } = useNotifications(notifications);
+  return (
+    <DropdownMenu onOpenChange={(open) => open && notifications.markRead()}>
+      <Tip label={t("top.notifications")} side="bottom">
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="relative" aria-label={t("top.notifications")} data-testid="notifications">
+            <BellIcon />
+            {unread > 0 && (
+              <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-medium text-white tabular-nums" data-testid="unread">
+                {unread > 9 ? "9+" : unread}
+              </span>
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuLabel className="flex items-center justify-between text-foreground">
+          {t("top.notifications")}
+          {items.length > 0 && (
+            <button type="button" className="text-xs font-normal text-muted-foreground hover:text-foreground" onClick={() => notifications.clear()}>
+              {t("notify.clear")}
+            </button>
+          )}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {items.length === 0 ? (
+          <div className="px-2 py-6 text-center text-sm text-muted-foreground">{t("notify.empty")}</div>
+        ) : (
+          <div className="max-h-96 overflow-y-auto">
+            {items.map((n) => (
+              <DropdownMenuItem key={n.id} className="flex-col items-start gap-0.5" onSelect={() => n.path && navigate(n.path)} data-testid="notification">
+                <span className="w-full truncate font-medium">{n.title}</span>
+                {n.body && <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>}
+                <span className="text-[11px] text-muted-foreground">{appName(n.appId)}</span>
+              </DropdownMenuItem>
+            ))}
+          </div>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

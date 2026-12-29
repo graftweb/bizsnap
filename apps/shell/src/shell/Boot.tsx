@@ -1,6 +1,6 @@
 import { TooltipProvider } from "@bizsnap/ui/components";
 import type { Localized } from "@bizsnap/manifest";
-import { Perm, type ShortcutInfo, type ToastOptions } from "@bizsnap/sdk";
+import { Notify, Perm, type NotificationInfo, type ShortcutInfo, type ToastOptions } from "@bizsnap/sdk";
 import type { GraftHost } from "@graftweb/host";
 import { GraftHostProvider } from "@graftweb/react/host";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,21 +8,25 @@ import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { toast } from "sonner";
 import { ApiError } from "../api/http";
-import { DEFAULT_PREFS, type Catalog, type Prefs, type Session, type ShellApi } from "../api/types";
+import { DEFAULT_PREFS, type Catalog, type Prefs, type Session, type ShellApi, type ShellEvent } from "../api/types";
 import { EMPTY_INDEX, indexCatalog, matchRoute, type CatalogIndex } from "../catalog";
 import { Toaster } from "../components/toaster";
 import { AuditSink } from "../graft/audit";
+import { exposeBackendProxy, TokenCache } from "../graft/backend";
 import { syncCatalog, type SyncAction } from "../graft/catalog-sync";
 import { exposeShellContracts, type WidgetFrame } from "../graft/contracts";
 import { createShellHost } from "../graft/host";
+import { resolveNavTarget } from "../graft/nav";
 import { PermissionBroker } from "../graft/permissions";
-import { translator, uiLocale } from "../i18n";
+import { translator, uiLocale, type MessageKey } from "../i18n";
 import { localize } from "../lib/localize";
+import { ChangePasswordPage } from "../pages/ChangePassword";
 import { LoginPage } from "../pages/Login";
 import { routes } from "../routes";
 import { AppStatusStore, ShellContext, type ShellContextValue } from "./context";
 import { DialogQueue } from "./dialogs";
 import { HostDialogs } from "./HostDialogs";
+import { NotificationStore } from "./notifications";
 import { Splash } from "./Splash";
 import { resolveMode, systemPrefersDark } from "@bizsnap/ui";
 import { applyShellTheme } from "./theme";
@@ -30,15 +34,24 @@ import { applyShellTheme } from "./theme";
 /** Signs the user in, then runs the Shell for that session. */
 export function Boot({ api }: { api: ShellApi }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // Why the user is on the sign-in page again, if not by their own choice.
+  const [notice, setNotice] = useState<MessageKey | null>(null);
   useEffect(() => {
     api.session().then(setSession, () => setSession(null));
   }, [api]);
+  const signedOut = useCallback((why?: MessageKey) => {
+    setNotice(why ?? null);
+    setSession(null);
+  }, []);
   if (session === undefined) return <Splash />;
-  if (session === null) return <LoginPage api={api} onSignedIn={setSession} />;
-  return <SignedIn key={session.user.id} api={api} session={session} onSignedOut={() => setSession(null)} />;
+  if (session === null) return <LoginPage api={api} notice={notice} onSignedIn={setSession} />;
+  if (session.mustChangePassword) return <ChangePasswordPage api={api} session={session} onDone={() => signedOut("password.done")} />;
+  return <SignedIn key={session.user.id} api={api} session={session} onSignedOut={signedOut} />;
 }
 
-function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Session; onSignedOut: () => void }) {
+const ENDED: Record<string, MessageKey> = { password: "session.endedPassword", disabled: "session.endedDisabled" };
+
+function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Session; onSignedOut: (why?: MessageKey) => void }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [host, setHost] = useState<GraftHost | null>(null);
@@ -59,6 +72,9 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
   const [dialogs] = useState(() => new DialogQueue());
   const [status] = useState(() => new AppStatusStore());
   const [widgets] = useState(() => new Map<string, WidgetFrame>());
+  const [notifications] = useState(() => new NotificationStore());
+  // Tokens for the apps' backends (rootstock.fetch), per calling app and target.
+  const [tokens] = useState(() => new TokenCache((p) => api.rootstockToken(p)));
   const [router] = useState(() => createBrowserRouter(routes));
   const textRef = useRef(text);
   textRef.current = text;
@@ -72,11 +88,17 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
         appPermissions: (a) => api.appPermissions(a),
         grant: (r) => api.grant(r),
         prompt: (p) => dialogs.show({ kind: "permission", appName: appNameRef.current(p.appId), prompt: p }),
-        changed: (appId, change) => hostRef.current?.emit(Perm.events.changed.name, change, { to: appId }),
+        changed: (appId, change) => {
+          tokens.invalidate(appId);
+          localChanges.current.set(changeKey(appId, change), Date.now());
+          hostRef.current?.emit(Perm.events.changed.name, change, { to: appId });
+        },
         text: (v) => textRef.current(v),
       }),
   );
   const hostRef = useRef<GraftHost | null>(null);
+  // Changes the broker made itself, so that the same change pushed back by the backend is not sent twice.
+  const localChanges = useRef(new Map<string, number>());
 
   // Catalog and preferences.
   useEffect(() => {
@@ -132,11 +154,66 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
       audit: (e) => audit.add(e),
       widget: (instanceId) => widgets.get(instanceId),
     });
+    const offProxy = exposeBackendProxy(host, { tokens, request: (azp, permissions) => broker.request(azp, permissions) });
     return () => {
       off();
-      void audit.flush();
+      offProxy();
+      void audit.flush().then(() => audit.dispose());
     };
-  }, [host, api, session, router, dialogs, broker, widgets]);
+  }, [host, api, session, router, dialogs, broker, widgets, tokens]);
+
+  // What the backend pushes.
+  const revisionRef = useRef(0);
+  revisionRef.current = catalog?.revision ?? 0;
+  const tRef = useRef(t);
+  tRef.current = t;
+  useEffect(() => {
+    if (!host) return;
+    const reloadCatalog = () => api.catalog().then(setCatalog, (e: unknown) => console.warn("bizsnap: the catalog could not be read", e));
+    const reloadPrefs = () => api.prefs().then(setPrefs, (e: unknown) => console.warn("bizsnap: preferences could not be read", e));
+    const on = (e: ShellEvent) => {
+      switch (e.type) {
+        case "catalog.changed":
+          if (e.data.revision !== revisionRef.current) void reloadCatalog();
+          break;
+        case "permissions.changed": {
+          const { app, granted, revoked } = e.data;
+          broker.invalidate(app);
+          tokens.invalidate(app);
+          const change = { granted: granted ?? [], revoked: revoked ?? [] };
+          const key = changeKey(app, change);
+          const mine = localChanges.current.get(key);
+          localChanges.current.delete(key);
+          if (mine === undefined || Date.now() - mine > 30_000) host.emit(Perm.events.changed.name, change, { to: app });
+          break;
+        }
+        case "notification": {
+          const n = checkedNotification(e.data, indexRef.current);
+          if (!n || !notifications.add(n)) break;
+          toast(n.title, {
+            description: n.body ? appNameRef.current(n.appId) + " · " + n.body : appNameRef.current(n.appId),
+            ...(n.path ? { action: { label: tRef.current("notify.open"), onClick: () => void router.navigate(n.path!) } } : {}),
+          });
+          host.emit(Notify.events.received.name, n, { to: n.appId });
+          break;
+        }
+        case "prefs.changed":
+          void reloadPrefs();
+          break;
+        case "session.ended":
+          tokens.invalidate();
+          onSignedOut(ENDED[e.data.reason] ?? "session.ended");
+          break;
+        case "resync":
+          broker.invalidate();
+          tokens.invalidate();
+          void reloadCatalog();
+          void reloadPrefs();
+          break;
+      }
+    };
+    return api.events(on);
+  }, [host, api, broker, tokens, notifications, router, onSignedOut]);
 
   // CatalogSync: the app on screen first, then the rest.
   useEffect(() => {
@@ -151,7 +228,12 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
       else if (a.type !== "removed") status.set(a.appId, "ready");
     };
     (async () => {
-      if (first) await syncCatalog(host.apps, apps.filter((a) => a.appId === first), { onAction, keep: () => true });
+      if (first) {
+        await syncCatalog(host.apps, apps.filter((a) => a.appId === first), { onAction, keep: () => true });
+        // The rest once the app on screen has had its start.
+        await new Promise<void>((r) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => r(), { timeout: 3000 }) : setTimeout(r, 500)));
+        if (!live) return;
+      }
       const actions = await syncCatalog(host.apps, apps, { onAction });
       if (live && actions.some((a) => a.type === "failed")) toast.error(t("sync.failed"));
     })().catch((e: unknown) => live && toast.error(t("sync.failed"), { description: String(e) }));
@@ -191,9 +273,10 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
 
   const logout = useCallback(async () => {
     dialogs.clear();
+    tokens.invalidate();
     await api.logout().catch(() => undefined);
     onSignedOut();
-  }, [api, dialogs, onSignedOut]);
+  }, [api, dialogs, tokens, onSignedOut]);
 
   if (failure) return <Splash error={failure instanceof ApiError ? failure.message : String(failure)} />;
   if (!host || !catalog || !prefs) return <Splash />;
@@ -213,6 +296,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
     broker,
     status,
     widgets,
+    notifications,
     appName,
     logout,
     ui: { drawerOpen, setDrawerOpen, title, setTitle },
@@ -261,4 +345,23 @@ function shellShortcut(key: ShortcutInfo, ui: { openDrawer(): void; closeAll(): 
     return true;
   }
   return false;
+}
+
+function changeKey(appId: string, c: { granted: string[]; revoked: string[] }): string {
+  return appId + " " + [...c.granted].sort().join(",") + " " + [...c.revoked].sort().join(",");
+}
+
+/** A pushed notification with what the Shell needs; its path only when it is a path of this Shell. */
+function checkedNotification(n: NotificationInfo, index: CatalogIndex): NotificationInfo | undefined {
+  if (!n || typeof n.id !== "string" || typeof n.title !== "string" || typeof n.appId !== "string") return undefined;
+  const out: NotificationInfo = { id: n.id, title: n.title.slice(0, 200), appId: n.appId, createdAt: typeof n.createdAt === "string" ? n.createdAt : new Date().toISOString() };
+  if (typeof n.body === "string" && n.body) out.body = n.body.slice(0, 2000);
+  if (typeof n.path === "string") {
+    try {
+      out.path = resolveNavTarget(index, { path: n.path });
+    } catch {
+      // Not a Shell path: shown without a link.
+    }
+  }
+  return out;
 }

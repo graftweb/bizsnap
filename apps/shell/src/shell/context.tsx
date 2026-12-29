@@ -7,6 +7,7 @@ import type { WidgetFrame } from "../graft/contracts";
 import type { PermissionBroker } from "../graft/permissions";
 import type { Translate, UiLocale } from "../i18n";
 import type { DialogQueue } from "./dialogs";
+import type { NotificationStore } from "./notifications";
 import type { ThemeMode } from "@bizsnap/ui";
 
 export type AppStatus = "pending" | "ready" | "failed";
@@ -53,6 +54,7 @@ export interface ShellContextValue {
   broker: PermissionBroker;
   status: AppStatusStore;
   widgets: Map<string, WidgetFrame>;
+  notifications: NotificationStore;
   /** The display name of an app: its package's name. */
   appName(appId: string): string;
   logout(): Promise<void>;

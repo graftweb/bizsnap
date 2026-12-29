@@ -2,7 +2,7 @@
  * The host backend's API as the Shell uses it (services/host/API.md). Field names follow that document.
  */
 import type { Localized, ManifestIssue, RouteDecl, ShortcutDecl, WidgetDecl } from "@bizsnap/manifest";
-import type { PermissionResult, UserInfo } from "@bizsnap/sdk";
+import type { NotificationInfo, PermissionResult, UserInfo } from "@bizsnap/sdk";
 
 export type { Localized, ManifestIssue };
 
@@ -18,6 +18,8 @@ export interface Session {
   tenant: TenantInfo;
   /** The user may open the administration pages. */
   admin: boolean;
+  /** The user must set a new password before anything else. */
+  mustChangePassword?: boolean;
   expiresAt: string;
 }
 
@@ -117,11 +119,21 @@ export interface TokenResponse {
   gateway: string;
 }
 
+/** What the host backend pushes (GET /api/events), and "resync" after the stream was lost for a while. */
+export type ShellEvent =
+  | { type: "catalog.changed"; data: { revision: number } }
+  | { type: "permissions.changed"; data: { app: string; granted: string[]; revoked: string[] } }
+  | { type: "notification"; data: NotificationInfo }
+  | { type: "prefs.changed"; data: { keys: string[] } }
+  | { type: "session.ended"; data: { reason: "logout" | "password" | "disabled" | string } }
+  | { type: "resync"; data: Record<string, never> };
+
 /** The host backend, as the Shell uses it. */
 export interface ShellApi {
   session(): Promise<Session | null>;
   login(login: string, password: string): Promise<Session>;
   logout(): Promise<void>;
+  changePassword(current: string, next: string): Promise<void>;
   catalog(): Promise<Catalog>;
   prefs(): Promise<Prefs>;
   savePrefs(prefs: Prefs): Promise<Prefs>;
@@ -130,8 +142,10 @@ export interface ShellApi {
   grant(req: GrantRequest): Promise<PermissionResult>;
   revoke(appId: string, permissions?: string[]): Promise<void>;
   myPermissions(): Promise<AppPermissions[]>;
-  /** Business audit entries apps reported from their front ends. */
-  audit(entries: ShellAuditEntry[]): Promise<void>;
+  /** Business audit entries apps reported from their front ends; resolves to those to send again. */
+  audit(entries: ShellAuditEntry[]): Promise<ShellAuditEntry[] | void>;
+  /** Subscribes to the pushed events; returns the unsubscribe function. */
+  events(on: (e: ShellEvent) => void): () => void;
   /** azp from Graft's ctx.caller only; omitted when the Shell calls a backend itself. */
   rootstockToken(req: { azp?: string; target: string; narrow?: string }): Promise<TokenResponse>;
 }
