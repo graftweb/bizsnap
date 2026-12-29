@@ -6,7 +6,8 @@ import type { Localized } from "@bizsnap/manifest";
 import type { Env } from "./env.js";
 import { all, json } from "./db.js";
 import { getApp, iso, packageApps, userPermissions, type AppRow, type TenantRow } from "./model.js";
-import { ceiling, effectiveDelegation, unavailableDelegation, toRootstockPermissions, type DelegationState } from "./rbac.js";
+import { PLATFORM_APP } from "@bizsnap/sdk";
+import { ceiling, effectiveDelegation, forApp, unavailableDelegation, toRootstockPermissions, type DelegationState } from "./rbac.js";
 import { adminClient } from "./rootstock.js";
 
 /** A deny without "do not ask again" holds this long. */
@@ -87,4 +88,22 @@ export async function syncOfflineConsent(env: Env, t: TenantRow, userId: string,
 export async function syncUserOfflineConsents(env: Env, t: TenantRow, userId: string): Promise<void> {
   const apps = await all<{ app_id: string }>(env.DB, "SELECT DISTINCT c.app_id FROM consents c JOIN apps a ON a.tenant_id = c.tenant_id AND a.app_id = c.app_id WHERE c.tenant_id = ? AND c.user_id = ? AND a.offline = 1", t.id, userId);
   for (const a of apps) await syncOfflineConsent(env, t, userId, a.app_id).catch((e) => console.error("offline consent sync failed", t.id, userId, a.app_id, e));
+}
+
+/** The installed apps some of `perms` (a user's or a role's) let a user use. The platform app is everyone's. */
+export async function appsAllowed(db: D1Database, tenantId: string, perms: readonly string[]): Promise<string[]> {
+  const apps = await all<{ app_id: string }>(db, "SELECT app_id FROM apps WHERE tenant_id = ? AND app_id != ? ORDER BY app_id", tenantId, PLATFORM_APP);
+  return apps.map((a) => a.app_id).filter((id) => forApp(perms, id).length > 0);
+}
+
+/**
+ * After a change of roles: the apps of `candidates` the user's roles no longer let them use, with their tokens for and
+ * through those apps voided at once (they would live out their five minutes), and the apps answered.
+ */
+export async function revokeLostApps(env: Env, t: TenantRow, userId: string, candidates: readonly string[]): Promise<string[]> {
+  if (candidates.length === 0) return [];
+  const now = await userPermissions(env.DB, t.id, userId);
+  const lost = candidates.filter((id) => forApp(now, id).length === 0);
+  if (lost.length) await (await adminClient(env, t)).revokeUser(userId, undefined, lost).catch((e) => console.error("rootstock revokeUser failed", t.id, userId, lost, e));
+  return lost;
 }

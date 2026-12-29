@@ -3,7 +3,7 @@ import { audit } from "../audit.js";
 import { countAdmins } from "../admins.js";
 import type { AppEnv, Ctx } from "../context.js";
 import { all, first, json, run } from "../db.js";
-import { syncUserOfflineConsents } from "../delegation.js";
+import { appsAllowed, revokeLostApps, syncUserOfflineConsents } from "../delegation.js";
 import { publish } from "../hub/publish.js";
 import { conflict, invalid, notFound } from "../errors.js";
 import { admin, authed, jsonBody } from "../middleware.js";
@@ -25,11 +25,16 @@ async function mustExist(c: Ctx, id: string): Promise<RoleRow> {
   return r;
 }
 
-/** Users of a role whose offline consents follow their roles. */
-async function resyncMembers(c: Ctx, roleId: string): Promise<void> {
+/** The members of a role after its permissions changed: apps they lost, and offline consents that follow their roles. */
+async function resyncMembers(c: Ctx, roleId: string, before: string[], after: string[]): Promise<void> {
   const t = c.get("tenant");
   const users = await all<{ user_id: string }>(c.env.DB, "SELECT user_id FROM user_roles WHERE tenant_id = ? AND role_id = ?", t.id, roleId);
-  for (const u of users) await syncUserOfflineConsents(c.env, t, u.user_id);
+  const kept = new Set(await appsAllowed(c.env.DB, t.id, after));
+  const dropped = (await appsAllowed(c.env.DB, t.id, before)).filter((id) => !kept.has(id));
+  for (const u of users) {
+    await revokeLostApps(c.env, t, u.user_id, dropped);
+    await syncUserOfflineConsents(c.env, t, u.user_id);
+  }
   if (users.length) await publish(c.env, t.id, { to: { users: users.map((u) => u.user_id) }, event: "permissions.changed", data: { app: "*", granted: [], revoked: [] } });
 }
 
@@ -74,7 +79,7 @@ export const adminRoleRoutes = new Hono<AppEnv>()
       r.id,
       revision,
     );
-    if (permissions) await resyncMembers(c, r.id);
+    if (permissions) await resyncMembers(c, r.id, json<string[]>(r.permissions, []), permissions);
     await audit(c, t.id, { action: "role.update", target: { type: "role", id: r.id }, ...(permissions ? { data: { permissions, before: json<string[]>(r.permissions, []) } } : {}) });
     return c.json(roleOut(await mustExist(c, r.id)));
   })

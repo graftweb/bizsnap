@@ -212,6 +212,26 @@ describe("tokens and permissions", () => {
     expect((a.claims as { roles: string[] }).roles).toEqual(["crm.user", "member"]);
   });
 
+  it("voids the tokens of the apps a change of roles takes away", async () => {
+    const users = (await h.request("/api/admin/users", { cookie: root })).json.items;
+    const b = users.find((x: { login: string }) => x.login === "bob");
+    const revokes = () => h.rootstock.calls.filter((x) => x.path === `/v1/users/${b.id}/revoke`).map((x) => x.body);
+    // Another role that still gives the CRM: nothing is lost.
+    await h.request("/api/admin/roles", { body: { id: "crm.reader", name: "CRM reader", permissions: ["app:acme.crm.web:deals.read"] }, cookie: root });
+    let r = await h.request(`/api/admin/users/${b.id}`, { method: "PATCH", body: { roles: ["member", "crm.reader"], revision: b.revision }, cookie: root });
+    expect(r.status).toBe(200);
+    expect(revokes()).toEqual([]);
+    r = await h.request(`/api/admin/users/${b.id}`, { method: "PATCH", body: { roles: ["member"], revision: r.json.revision }, cookie: root });
+    expect(revokes()).toEqual([{ apps: ["acme.crm.web"] }]);
+    const entry = (await h.request("/api/admin/audit", { cookie: root })).json.items.find((x: { action: string }) => x.action === "user.update");
+    expect(entry.data.lostApps).toEqual(["acme.crm.web"]);
+    // A role that no longer gives an app: for its members only.
+    await h.request(`/api/admin/users/${b.id}`, { method: "PATCH", body: { roles: ["member", "crm.user"], revision: r.json.revision }, cookie: root });
+    const role = (await h.request("/api/admin/roles", { cookie: root })).json.items.find((x: { id: string }) => x.id === "crm.user");
+    await h.request("/api/admin/roles/crm.user", { method: "PATCH", body: { permissions: ["app:acme.md.web:customers.read"], revision: role.revision }, cookie: root });
+    expect(revokes()).toEqual([{ apps: ["acme.crm.web"] }, { apps: ["acme.crm.web"] }]);
+  });
+
   it("asks Rootstock again once after a 5xx", async () => {
     const tokenCalls = () => h.rootstock.calls.filter((x) => x.path === "/v1/token").length;
     let before = tokenCalls();
