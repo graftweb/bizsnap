@@ -222,12 +222,17 @@ export function plan(input: PlanInput): InstallPlan {
 /** "<appId> <permission>", the way install requests name a permission of one app. */
 export const qualified = (p: { appId: string; permission: string }) => `${p.appId} ${p.permission}`;
 
-/** The grant to write for one app: what is given at once, plus what the administrator approved. */
-export function grantFor(p: InstallPlan, appId: string, approved: ReadonlySet<string>): { app: string[]; delegate: string[] } {
+/**
+ * The grant to write for one app: what is given at once, plus what the administrator approved. `delegate` is
+ * what users are asked for; `family` the other backends of the package, which the app may call for a user by the
+ * user's roles alone (both go into the grant's delegate).
+ */
+export function grantFor(p: InstallPlan, appId: string, approved: ReadonlySet<string>): { app: string[]; delegate: string[]; family: string[] } {
   const ok = (x: PlanPermission) => x.appId === appId && (!p.needsApproval.some((n) => n.appId === x.appId && n.permission === x.permission && n.kind === x.kind) || approved.has(qualified(x)));
   return {
     app: [...p.appPermissions.filter((x) => x.appId === appId), ...p.needsApproval.filter((x) => x.kind === "app")].filter(ok).map((x) => x.permission),
     delegate: p.delegated.filter(ok).map((x) => x.permission),
+    family: p.apps.filter((a) => a.backEnd && a.change !== "remove" && a.appId !== appId).map((a) => `app:${a.appId}:*`),
   };
 }
 

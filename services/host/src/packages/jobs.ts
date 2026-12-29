@@ -198,7 +198,7 @@ async function doStep(r: Run, step: Step): Promise<boolean> {
     case "grant": {
       const g = grantFor(r.plan, id, new Set(r.input.approve));
       const current = await admin.getGrant(id).catch(() => undefined);
-      await admin.putGrant(id, { app: toGrant(g.app), delegate: toGrant(g.delegate), offline: offlineRequested(app!), note: `${r.job.package_id} ${r.job.version}` }, current ? { ifMatch: current.revision } : {});
+      await admin.putGrant(id, { app: toGrant(g.app), delegate: toGrant([...g.delegate, ...g.family]), offline: offlineRequested(app!), note: `${r.job.package_id} ${r.job.version}` }, current ? { ifMatch: current.revision } : {});
       return true;
     }
     case "resources": {

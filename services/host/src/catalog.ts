@@ -33,6 +33,7 @@ export async function catalogFor(db: D1Database, tenantId: string, rbac: string[
       name: m.name as Localized,
       ...(m.description ? { description: m.description } : {}),
       ...(m.icon ? { iconUrl: fileUrl(m.id, m.version, m.icon) } : {}),
+      ...(m.requires ? { requires: m.requires } : {}),
       apps: m.apps
         .filter((a) => visible.has(a.id) && front.has(a.id))
         .map((a) => {

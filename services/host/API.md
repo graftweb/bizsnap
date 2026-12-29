@@ -158,6 +158,7 @@ interface Catalog {
 interface CatalogPackage {
   id: string; version: string; name: Localized; description?: Localized;
   iconUrl?: string;                           // /api/catalog/packages/{id}/{version}/files/<icon 路径>
+  requires?: PackageRequirements;             // bizsnap.json 原样：Shell 据此放行“同包或声明了依赖的包”之间的 App 方法调用
   apps: CatalogApp[];
   routes: RouteDecl[];                        // bizsnap.json 原样（已过滤）
   widgets: (WidgetDecl & { configSchemaUrl?: string })[];

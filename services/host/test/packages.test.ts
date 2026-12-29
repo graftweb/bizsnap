@@ -94,6 +94,7 @@ describe("install, upgrade, rollback, uninstall", () => {
     expect(p.apps[0]).toMatchObject({ appId: "acme.crm.web", version: "1.0.0", hasBackend: true });
     expect(p.apps[0].contentHash).toMatch(/^[0-9a-f]{64}$/);
     expect(p.routes).toEqual([{ path: "/crm", app: "acme.crm.web" }]);
+    expect(p.requires).toBeUndefined();
     expect(p.widgets[0].id).toBe("pipeline");
     expect(p.shortcuts[0].iconUrl).toBe("/api/catalog/packages/acme.crm/1.0.0/files/assets/icon.svg");
     const graft = await h.app.fetch(new Request("http://localhost:8790" + p.apps[0].url, { headers: { cookie: root } }), h.env);
@@ -188,6 +189,22 @@ describe("install, upgrade, rollback, uninstall", () => {
     await h.env.DB.prepare("INSERT INTO jobs (tenant_id, id, package_id, version, kind, status, started_at, updated_at) VALUES ('acme', 'x', 'acme.crm', '1.0.0', 'install', 'running', ?, ?)").bind(Date.now(), Date.now()).run();
     const r = await h.request("/api/admin/packages/acme.crm/install", { body: { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } }, cookie: root });
     expect(r.status).toBe(409);
+  });
+});
+
+describe("packages of several apps", () => {
+  it("lets the apps of a package call each other for users", async () => {
+    const zip = bizsnapPackage({ id: "acme.erp", version: "1.0.0", name: "ERP", apps: [{ id: "acme.erp.orders" }, { id: "acme.erp.stock" }], routes: [{ path: "/erp", app: "acme.erp.orders" }] });
+    expect((await upload(zip)).status).toBe(201);
+    const { job } = await install("acme.erp", { version: "1.0.0" });
+    expect(job.status).toBe("succeeded");
+    expect(h.rootstock.apps.get("acme.erp.orders")!.grant!.delegate).toEqual([{ resource: "app:acme.erp.stock", access: ["*"] }]);
+    expect(h.rootstock.apps.get("acme.erp.stock")!.grant!.delegate).toEqual([{ resource: "app:acme.erp.orders", access: ["*"] }]);
+    // Users are not asked for them.
+    expect((await h.request("/api/permissions?app=acme.erp.orders", { cookie: root })).json.requested).toEqual([]);
+    await h.request("/api/rootstock-token", { body: { azp: "acme.erp.orders", target: "acme.erp.orders" }, cookie: root });
+    const form = h.rootstock.last("/v1/token")!.body as { subject_token: string };
+    expect(JSON.parse(Buffer.from(form.subject_token.split(".")[1]!, "base64url").toString()).scope).toBe("app:acme.erp.orders:* app:acme.erp.stock:*");
   });
 });
 
