@@ -69,7 +69,7 @@ async function create(argv: string[]): Promise<number> {
     const shown = relative(process.cwd(), there).startsWith("..") ? there : relative(process.cwd(), there);
     console.warn(
       `\nThis bizsnap runs from the repository (${repo.root}): the app's @bizsnap/* dependencies resolve only in one of its workspaces, they may not be on npm.` +
-        `\nCreate the app there instead, for example:\n\n  bizsnap new ${template} ${shown}${flagText(flags)}\n  npm install    # in ${repo.root}`,
+        `\nCreate the app there instead, for example:\n\n  npx bizsnap new ${template} ${shown}${flagText(flags)}\n  npm install    # in ${repo.root}`,
     );
   }
   return 0;
