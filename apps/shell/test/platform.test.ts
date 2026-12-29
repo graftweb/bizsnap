@@ -60,6 +60,22 @@ describe("PlatformPrefs", () => {
     expect((await new PlatformPrefs(own.backend).load()).theme).toBe("light");
   });
 
+  it("asks for the defaults together with the user's values", async () => {
+    const { backend } = fakePlatform({ theme: "dark" });
+    const fetch = backend.fetch.getMockImplementation()!;
+    let prefsAnswered = false;
+    const before: string[] = [];
+    backend.fetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (!prefsAnswered) before.push(path);
+      if (path === "/prefs") await new Promise((r) => setTimeout(r, 5));
+      const res = await fetch(path, init);
+      if (path === "/prefs") prefsAnswered = true;
+      return res;
+    });
+    await new PlatformPrefs(backend).load();
+    expect(before.sort()).toEqual(["/prefs", "/prefs/defaults?key=dashboard", "/prefs/defaults?key=sidebar", "/prefs/defaults?key=theme"]);
+  });
+
   it("writes only the keys that changed, with their revision", async () => {
     const { backend, puts } = fakePlatform({ theme: "dark", sidebar: { pinned: [] } });
     const prefs = new PlatformPrefs(backend);

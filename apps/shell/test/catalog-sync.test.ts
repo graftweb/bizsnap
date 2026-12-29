@@ -23,7 +23,8 @@ function fakeTarget(apps: Installed[], served: Record<string, { appId: string; v
       return [...reg.values()].some((a) => a.versions.some((v) => v.contentHash === contentHash));
     },
     // Like Graft's install with expect: content it has is activated without a download; other content is refused.
-    async install({ url }, { expect: e }) {
+    async install(source, { expect: e }) {
+      const url = source instanceof Uint8Array ? new TextDecoder().decode(source) : source.url;
       const have = reg.get(e.appId)?.versions.find((v) => v.contentHash === e.contentHash);
       if (have) {
         reg.get(e.appId)!.activeVersion = have.version;
@@ -93,5 +94,28 @@ describe("syncCatalog", () => {
     });
     const actions = await syncCatalog(target, [app("a.web", "1", "a1"), app("b.web", "1", "b1")], { only: ["b.web"] });
     expect(actions.map((a) => a.appId)).toEqual(["b.web"]);
+  });
+
+  it("downloads several apps at a time, and reports in catalog order", async () => {
+    const fetched: string[] = [];
+    const download = async (url: string) => (fetched.push(url), new TextEncoder().encode(url));
+    const { target } = fakeTarget([], {
+      "/p/a.web@1": { appId: "a.web", version: "1", contentHash: "a1" },
+      "/p/b.web@1": { appId: "b.web", version: "1", contentHash: "b1" },
+    });
+    const started: string[] = [];
+    const release: (() => void)[] = [];
+    const install = target.install.bind(target);
+    target.install = async (src, o) => {
+      started.push(o.expect.appId);
+      await new Promise<void>((r) => release.push(r));
+      return install(src, o);
+    };
+    const run = syncCatalog(target, [app("a.web", "1", "a1"), app("b.web", "1", "b1")], { download });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(started).toEqual(["a.web", "b.web"]);
+    release.reverse().forEach((r) => r());
+    expect((await run).map((a) => a.appId + ":" + a.type)).toEqual(["a.web:installed", "b.web:installed"]);
+    expect(fetched).toEqual(["/p/a.web@1", "/p/b.web@1"]);
   });
 });
