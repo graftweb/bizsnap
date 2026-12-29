@@ -83,7 +83,7 @@ export const adminUserRoutes = new Hono<AppEnv>()
     const password = str(b, "password", { min: MIN_PASSWORD, max: 1024 });
     const roles = strList(b, "roles", { optional: true, max: 50 }) ?? ["member"];
     await checkRoles(c.env.DB, t.id, roles);
-    if (await first(c.env.DB, "SELECT 1 FROM users WHERE tenant_id = ? AND (login = ? OR (? IS NOT NULL AND lower(email) = lower(?)))", t.id, login, email ?? null, email ?? null)) throw conflict("a user with this login or email exists");
+    if (await nameTaken(c.env.DB, t.id, [login, ...(email ? [email] : [])])) throw conflict("a user signs in with this login or email already");
     const id = newId();
     await c.env.DB.batch([
       stmt(c.env.DB, "INSERT INTO users (tenant_id, id, login, name, email, must_change_password, password_hash, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)", t.id, id, login, name, email ?? null, await hashPassword(password), Date.now()),
@@ -104,6 +104,7 @@ export const adminUserRoutes = new Hono<AppEnv>()
     const status = optStr(b, "status", { pattern: /^(active|disabled)$/ }) as "active" | "disabled" | undefined;
     const roles = strList(b, "roles", { optional: true, max: 50 });
     if (roles) await checkRoles(c.env.DB, t.id, roles);
+    if (email && email.toLowerCase() !== (u.email ?? "").toLowerCase() && (await nameTaken(c.env.DB, t.id, [email], u.id))) throw conflict("a user signs in with this email already");
     const before = await userRoles(c.env.DB, t.id, u.id);
     if (status === "disabled" || roles !== undefined) {
       const wasAdmin = u.status === "active" && (await rolesAreAdmin(c.env.DB, t.id, before));
@@ -159,6 +160,18 @@ export const adminUserRoutes = new Hono<AppEnv>()
     await audit(c, t.id, { action: "user.delete", target: { type: "user", id: u.id, label: u.name }, data: { login: u.login, purge } });
     return c.body(null, 204);
   });
+
+/**
+ * Whether any of these names is already the login or the email of another user. A user signs in with either, so
+ * the two share one namespace in a tenant.
+ */
+async function nameTaken(db: D1Database, tenantId: string, names: string[], except = ""): Promise<boolean> {
+  for (const n of names) {
+    const lower = n.toLowerCase();
+    if (await first(db, "SELECT 1 FROM users WHERE tenant_id = ? AND id != ? AND (login = ? OR lower(email) = ?)", tenantId, except, lower, lower)) return true;
+  }
+  return false;
+}
 
 async function rolesAreAdmin(db: D1Database, tenantId: string, roles: string[]): Promise<boolean> {
   const rows = await all<{ id: string; permissions: string }>(db, "SELECT id, permissions FROM roles WHERE tenant_id = ?", tenantId);

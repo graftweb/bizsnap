@@ -80,6 +80,14 @@ describe("admin", () => {
     expect(r.status).toBe(409);
   });
 
+  it("keeps logins and emails apart", async () => {
+    expect((await h.request("/api/admin/users", { body: { login: "bob", name: "Bob", email: "bob@acme.test", password: "temporary-pass-1" }, cookie: root })).status).toBe(201);
+    expect((await h.request("/api/admin/users", { body: { login: "bob@acme.test", name: "Other", password: "temporary-pass-1" }, cookie: root })).status).toBe(409);
+    expect((await h.request("/api/admin/users", { body: { login: "carol", name: "Carol", email: "root", password: "temporary-pass-1" }, cookie: root })).status).toBe(400);
+    expect((await h.request("/api/admin/users", { body: { login: "carol", name: "Carol", email: "BOB@acme.test", password: "temporary-pass-1" }, cookie: root })).status).toBe(409);
+    expect((await h.login("bob@acme.test", "temporary-pass-1")).status).toBe(200);
+  });
+
   it("is only for administrators", async () => {
     await h.request("/api/admin/users", { body: { login: "eve", name: "Eve", password: "temporary-pass-1" }, cookie: root });
     const eve = await h.login("eve", "temporary-pass-1");
@@ -159,6 +167,21 @@ describe("tokens and permissions", () => {
     await h.env.DB.prepare("INSERT INTO pretrusted (tenant_id, app_id, permission) VALUES ('acme', 'acme.crm.web', 'host:users.read')").run();
     await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob });
     expect(assertion().scope).toBe("app:acme.crm.web:* host:users.read");
+  });
+
+  it("lets apps of one package use each other by role, without asking", async () => {
+    await h.env.DB.prepare("UPDATE apps SET package_id = 'acme.crm' WHERE app_id = 'acme.crm.web'").run();
+    await h.installApp({ id: "acme.crm.reports", package: "acme.crm", scopes: { read: {} } });
+    const role = (await h.request("/api/admin/roles", { cookie: root })).json.items.find((r: { id: string }) => r.id === "crm.user");
+    await h.request("/api/admin/roles/crm.user", { method: "PATCH", body: { permissions: ["app:acme.crm.web:*", "app:acme.crm.reports:read"], revision: role.revision }, cookie: root });
+    await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob });
+    expect(assertion().scope).toBe("app:acme.crm.reports:read app:acme.crm.web:*");
+    await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.reports" }, cookie: bob });
+    expect(assertion().scope).toBe("app:acme.crm.reports:read app:acme.crm.web:*");
+    const check = await h.request("/api/permissions/check", { body: { app: "acme.crm.web", permissions: ["app:acme.crm.reports:read", "app:acme.md.web:customers.read"] }, cookie: bob });
+    expect(check.json).toEqual({ "app:acme.crm.reports:read": true, "app:acme.md.web:customers.read": false });
+    // Another package's app gets nothing of it without delegation.
+    await h.request("/api/rootstock-token", { body: { azp: "acme.md.web", target: "acme.crm.reports" }, cookie: bob }).then((r) => expect(r.status).toBe(403));
   });
 
   it("keeps quiet after a deny", async () => {

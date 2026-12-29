@@ -5,7 +5,7 @@
 import type { Localized } from "@bizsnap/manifest";
 import type { Env } from "./env.js";
 import { all, json } from "./db.js";
-import { getApp, iso, userPermissions, type AppRow, type TenantRow } from "./model.js";
+import { getApp, iso, packageApps, userPermissions, type AppRow, type TenantRow } from "./model.js";
 import { ceiling, effectiveDelegation, unavailableDelegation, toRootstockPermissions, type DelegationState } from "./rbac.js";
 import { adminClient } from "./rootstock.js";
 
@@ -70,7 +70,7 @@ export async function syncOfflineConsent(env: Env, t: TenantRow, userId: string,
     await admin.deleteConsent(userId, appId).catch(() => {});
     return;
   }
-  const c = ceiling({ rbac, target: appId, delegation: { requested: requestedOf(app), preTrusted: await preTrusted(env.DB, t.id, appId), consented: a.consented.map((x) => x.permission) } });
+  const c = ceiling({ rbac, target: appId, delegation: { requested: requestedOf(app), preTrusted: await preTrusted(env.DB, t.id, appId), consented: a.consented.map((x) => x.permission) }, packageApps: await packageApps(env.DB, t.id, appId) });
   if (c.length === 0) await admin.deleteConsent(userId, appId).catch(() => {});
   else await admin.putConsent(userId, appId, { scopes: toRootstockPermissions(c), offline: true });
 }

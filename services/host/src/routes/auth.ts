@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { audit } from "../audit.js";
 import type { AppEnv, Ctx } from "../context.js";
 import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from "../crypto.js";
-import { first, run } from "../db.js";
+import { all, first, run } from "../db.js";
 import { HttpError, invalid, unauthenticated } from "../errors.js";
 import { isAdmin, jsonBody, loadUser } from "../middleware.js";
 import { iso, tenantInfo, userInfo, userPermissions, userRoles, type UserRow } from "../model.js";
@@ -36,7 +36,12 @@ export const authRoutes = new Hono<AppEnv>()
       const retry = Math.ceil((lock.locked_until - now) / 1000);
       throw new HttpError(429, "E_RATE_LIMITED", "too many failed sign-ins; try again later", { retryAfter: retry }, { "retry-after": String(retry) });
     }
-    const u = await first<UserRow>(c.env.DB, "SELECT * FROM users WHERE tenant_id = ? AND (login = ? OR lower(email) = ?)", t.id, login, login);
+    // The login name first; an email only when it names exactly one user.
+    let u = await first<UserRow>(c.env.DB, "SELECT * FROM users WHERE tenant_id = ? AND login = ?", t.id, login);
+    if (!u) {
+      const byEmail = await all<UserRow>(c.env.DB, "SELECT * FROM users WHERE tenant_id = ? AND lower(email) = ? LIMIT 2", t.id, login);
+      if (byEmail.length === 1) u = byEmail[0];
+    }
     const ok = await verifyPassword(password, u?.password_hash ?? DUMMY_PASSWORD_HASH);
     if (!u || !ok || u.status !== "active") {
       const failures = (lock?.failures ?? 0) + 1;

@@ -113,3 +113,8 @@ export function roleOut(r: RoleRow) {
 export const getUser = (db: D1Database, tenantId: string, userId: string) => first<UserRow>(db, "SELECT * FROM users WHERE tenant_id = ? AND id = ?", tenantId, userId);
 export const getApp = (db: D1Database, tenantId: string, appId: string) => first<AppRow>(db, "SELECT * FROM apps WHERE tenant_id = ? AND app_id = ?", tenantId, appId);
 export const getTenantRow = (db: D1Database, tenantId: string) => first<TenantRow>(db, "SELECT * FROM tenants WHERE id = ?", tenantId);
+
+/** The other apps of an app's package. */
+export async function packageApps(db: D1Database, tenantId: string, appId: string): Promise<string[]> {
+  return (await all<{ app_id: string }>(db, "SELECT b.app_id FROM apps a JOIN apps b ON b.tenant_id = a.tenant_id AND b.package_id = a.package_id AND b.app_id != a.app_id WHERE a.tenant_id = ? AND a.app_id = ? ORDER BY b.app_id", tenantId, appId)).map((r) => r.app_id);
+}

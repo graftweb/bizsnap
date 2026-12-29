@@ -6,7 +6,7 @@ import { json, run, stmt } from "../db.js";
 import { appPermissions, delegationState, syncOfflineConsent } from "../delegation.js";
 import { invalid, notFound } from "../errors.js";
 import { authed, jsonBody } from "../middleware.js";
-import { getApp } from "../model.js";
+import { getApp, packageApps } from "../model.js";
 import { BASE_PERMISSIONS, hasPermission, isRequested, meet } from "../rbac.js";
 import { object, str, strList } from "../validate.js";
 
@@ -32,8 +32,9 @@ export const permissionRoutes = new Hono<AppEnv>()
     const u = c.get("user");
     const app = await getApp(c.env.DB, t.id, appId);
     const d = await delegationState(c.env.DB, t.id, u.id, app);
+    const family = await packageApps(c.env.DB, t.id, appId);
     const out: Record<string, boolean> = {};
-    for (const p of perms) out[p] = app !== undefined && hasPermission(c.get("permissions"), appId, p, d);
+    for (const p of perms) out[p] = app !== undefined && hasPermission(c.get("permissions"), appId, p, d, family);
     return c.json(out);
   })
   .post("/grant", async (c) => {
@@ -62,7 +63,8 @@ export const permissionRoutes = new Hono<AppEnv>()
     ];
     if (writes.length) await c.env.DB.batch(writes);
     const d = await delegationState(c.env.DB, t.id, u.id, app);
-    const granted = allow.filter((p) => hasPermission(c.get("permissions"), appId, p, d));
+    const family = await packageApps(c.env.DB, t.id, appId);
+    const granted = allow.filter((p) => hasPermission(c.get("permissions"), appId, p, d, family));
     const denied = [...allow.filter((p) => !granted.includes(p)), ...deny];
     if (accepted.length) await audit(c, t.id, { action: "permission.grant", appId, data: { permissions: accepted } });
     if (deny.length) await audit(c, t.id, { action: "permission.deny", appId, data: { permissions: deny, remember } });

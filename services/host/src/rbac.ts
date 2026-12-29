@@ -98,27 +98,31 @@ export interface CeilingInput {
   azp?: string;
   /** The delegation of the acting app (azp, or the target when azp is absent). */
   delegation: DelegationState;
+  /** The other apps of the acting app's package: their functions are the user's roles' to give, like its own. */
+  packageApps?: readonly string[];
 }
 
 /**
- * The user's ceiling for one token: the target's functions the roles allow when the acting app is the target
- * itself, and the acting app's delegated permissions in effect. Only what the acting app can reach, so that tokens
- * stay small.
+ * The user's ceiling for one token. When the target is the acting app or another app of its package: the functions
+ * of every app of that package the roles allow (apps of one package call each other with the user's roles, without
+ * asking). Then the acting app's delegated permissions in effect. Only what the acting app can reach, so that
+ * tokens stay small.
  */
 export function ceiling(input: CeilingInput): string[] {
   const roles = [...input.rbac, ...BASE_PERMISSIONS];
   const actor = input.azp ?? input.target;
-  const own = actor === input.target ? forApp(roles, input.target) : [];
+  const family = [actor, ...(input.packageApps ?? [])];
+  const own = family.includes(input.target) ? family.flatMap((id) => forApp(roles, id)) : [];
   return compress([...own, ...effectiveDelegation(input.rbac, input.delegation)]);
 }
 
 /**
- * Whether an app has a permission for a user now: its own functions by the user's roles, anything else by the
- * delegation in effect.
+ * Whether an app has a permission for a user now: functions of its own package by the user's roles, anything else
+ * by the delegation in effect.
  */
-export function hasPermission(rbac: readonly string[], appId: string, permission: string, d: DelegationState): boolean {
+export function hasPermission(rbac: readonly string[], appId: string, permission: string, d: DelegationState, packageApps: readonly string[] = []): boolean {
   const parsed = parsePermission(permission);
-  if (parsed?.kind === "app" && parsed.appId === appId) return allows([...rbac, ...BASE_PERMISSIONS], permission);
+  if (parsed?.kind === "app" && (parsed.appId === appId || packageApps.includes(parsed.appId))) return allows([...rbac, ...BASE_PERMISSIONS], permission);
   return allows(effectiveDelegation(rbac, d), permission);
 }
 
