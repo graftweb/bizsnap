@@ -23,6 +23,7 @@ export default defineConfig({
       "templates/*/test/**/*.test.ts",
       "templates/*/server/test/**/*.test.ts",
       "examples/*/server/test/**/*.test.ts",
+      "examples/test/**/*.test.ts",
     ],
   },
 });
