@@ -18,7 +18,7 @@ npx @bizsnap/cli new app-routed my-orders --id acme.orders # copy one and replac
 
 `bizsnap new` copies the template without its build output and replaces the example ids everywhere: the package id (`example.orders` → `acme.orders`) and with it every app id (`example.orders.web` → `acme.orders.web`, in `bizsnap.json`, `public/graft.json`, `vite.config.ts`, `rootstock.json` …), the Shell path (`--route`, default `/` and the id's last part), the npm name (the directory's) and the display name (`--name`). The `@bizsnap/*` dependencies get the CLI's version.
 
-Use npm 11 or later (Node 24 ships it; with Node 22, `npx -y npm@11 install`): npm 10 cannot resolve the peer dependencies of vitest 4 in an app of its own. To build an app against this repository's unreleased packages instead, create it in the repository's `examples/` (an npm workspace) with the repository's own `npx bizsnap new`, and run `npm install` at the repository's root, which links it.
+Use npm 11 or later (Node 24 ships it; with Node 22, `npx -y npm@11 install`): npm 10 cannot resolve the peer dependencies of vitest 4 in an app of its own and fails with an `edgesOut` error. The templates say so in `engines`, and `bizsnap new` warns when it runs under an older npm. To build an app against this repository's unreleased packages instead, create it in the repository's `examples/` (an npm workspace) with the repository's own `npx bizsnap new`, and run `npm install` at the repository's root, which links it.
 
 ```sh
 cd my-orders

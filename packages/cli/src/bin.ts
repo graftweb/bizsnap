@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { check, formatIssues, packDir } from "./index.js";
+import { spawnSync } from "node:child_process";
 import { basename, join, relative } from "node:path";
 import { listTemplates, newApp, repositoryOf } from "./new.js";
 
@@ -61,6 +62,7 @@ async function create(argv: string[]): Promise<number> {
   }
   const r = await newApp({ template, dir, ...flags });
   console.log(`created ${r.dir}: package ${r.id}, app${r.apps.length > 1 ? "s" : ""} ${r.apps.join(", ")}${r.route ? ", at " + r.route + " in the Shell" : ""}`);
+  warnOldNpm();
   const repo = await repositoryOf(r.dir);
   if (!repo) console.log(`\n  cd ${dir}\n  npm install\n  npm run dev`);
   else if (repo.workspace) console.log(`\n  npm install    # in ${repo.root}: the app is one of the repository's workspaces\n  cd ${dir}\n  npm run dev`);
@@ -74,6 +76,23 @@ async function create(argv: string[]): Promise<number> {
     );
   }
   return 0;
+}
+
+/**
+ * npm 10 fails to install an app of its own (an "edgesOut" error, resolving the peer dependencies of vitest 4): say
+ * so before the user runs npm install. The npm that runs npx says who it is in npm_config_user_agent.
+ */
+function warnOldNpm(): void {
+  const agent = /\bnpm\/(\d+)\.(\d+)\.(\d+)/.exec(process.env.npm_config_user_agent ?? "");
+  const version = agent ? agent.slice(1).join(".") : npmVersion();
+  const major = Number(version?.split(".")[0]);
+  if (!version || !(major < 11)) return;
+  console.warn(`\nThis is npm ${version}: the app needs npm 11 or later, npm 10 fails to install it. Node 24 ships npm 11; with Node 22, use npx -y npm@11 install.`);
+}
+
+function npmVersion(): string | undefined {
+  const r = spawnSync("npm", ["--version"], { encoding: "utf8", shell: process.platform === "win32" });
+  return r.status === 0 ? r.stdout.trim() : undefined;
 }
 
 function flagText(flags: Record<string, string>): string {
