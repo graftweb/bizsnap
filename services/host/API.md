@@ -504,7 +504,7 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 | `GET /api/operator/tenants/{id}/platform` | — | 200 `{ bundled: { version, digest }, active: { deployment, version, digest } \| null, upToDate: boolean }`：租户当前运行的平台 App 是否就是这个构建自带的 |
 | `GET /api/operator/tenants` | — | `Page<TenantInfo & { createdAt: Timestamp }>` |
 | `DELETE /api/operator/tenants/{id}` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）、D1 中的租户数据（含包、安装记录、任务、组织单元）和 R2 中 `t/{id}/` 下的文件 |
-| `GET /api/operator/health` | — | 200 / 503 `{ ok, checks: { db, packages, rootstock } }`：每项为 `"ok"` 或错误信息；`rootstock` 同时检验 operator key |
+| `GET /api/operator/health` | — | 200 / 503 `{ ok, checks: { db, packages, rootstock }, rootstockVia: "binding" | "url" }`：每项为 `"ok"` 或错误信息；`rootstock` 同时检验 operator key；`rootstockVia` 表示经服务绑定 `ROOTSTOCK` 还是公网地址访问 Rootstock |
 
 另有不需要认证、不区分租户的 `GET /api/health` → 200 `{ ok: true }`（D1 不可用时 503 `{ ok: false }`），供负载均衡和部署检查使用。
 

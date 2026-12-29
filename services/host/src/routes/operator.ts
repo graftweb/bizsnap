@@ -47,9 +47,12 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
           }),
       ),
     ]);
-    const checks = { db, packages, rootstock };
-    const ok = Object.values(checks).every((v) => v === "ok");
-    return c.json({ ok, checks }, ok ? 200 : 503);
+    const via = c.env.ROOTSTOCK ? "binding" : "url";
+    // Cloudflare refuses a Worker's fetch of another Worker's workers.dev address in the same account (1042, as a 404).
+    const hint = via === "url" && rootstock !== "ok" && new URL(c.env.ROOTSTOCK_URL).hostname.endsWith(".workers.dev") ? " (same account? use the ROOTSTOCK service binding)" : "";
+    const checks = { db, packages, rootstock: rootstock + hint };
+    const ok = db === "ok" && packages === "ok" && rootstock === "ok";
+    return c.json({ ok, checks, rootstockVia: via }, ok ? 200 : 503);
   })
   .post("/tenants", async (c) => {
     const b = object(await jsonBody(c));
