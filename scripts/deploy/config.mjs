@@ -18,6 +18,7 @@ export const ENV_KEYS = {
   rootstockService: "BIZSNAP_ROOTSTOCK_SERVICE",
   issuerBase: "BIZSNAP_ISSUER_BASE",
   graftRuntimeOrigin: "BIZSNAP_GRAFT_RUNTIME_ORIGIN",
+  placement: "BIZSNAP_PLACEMENT",
 };
 
 /** The Graft runtime of the Shell's apps, unless graftRuntimeOrigin says otherwise. */
@@ -100,6 +101,9 @@ export function resolveConfig(name, file = {}, env = {}) {
     vars: extraVars,
   };
   c.tenantMode = get("tenantMode") ?? (c.baseDomain ? "subdomain" : "single");
+  // Smart Placement runs the Worker near D1 and Rootstock when that is faster than near the caller.
+  c.placement = get("placement") ?? (PRODUCTION.has(name) ? "smart" : "off");
+  if (c.placement !== "smart" && c.placement !== "off") problems.push(`placement must be "smart" or "off": ${c.placement}`);
   for (const k of ["workerName", "d1Name", "r2Bucket"]) if (!NAME.test(c[k])) problems.push(`${k} must be lowercase letters, digits and dashes: ${c[k]}`);
 
   const rootstockUrl = get("rootstockUrl");
@@ -185,6 +189,8 @@ export function wranglerConfig(base, c, d1Id) {
   w.vars = workerVars(c);
   w.routes = c.routes;
   w.workers_dev = c.workersDev;
+  if (c.placement === "smart") w.placement = { mode: "smart" };
+  else delete w.placement;
   if (c.rootstockService) w.services = [...(w.services ?? []).filter((s) => s.binding !== "ROOTSTOCK"), { binding: "ROOTSTOCK", service: c.rootstockService }];
   return w;
 }

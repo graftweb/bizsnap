@@ -53,6 +53,15 @@ describe("deploy configuration", () => {
     expect(wranglerConfig(base, resolveConfig("prod", {}, { BIZSNAP_BASE_DOMAIN: "b.example.com", BIZSNAP_ROOTSTOCK_URL: "https://rs.example.com" }), "id").vars.ALLOW_HEADER_TENANT).toBeUndefined();
   });
 
+  it("turns on Smart Placement for production unless told otherwise", () => {
+    const env = { BIZSNAP_BASE_DOMAIN: "b.example.com", BIZSNAP_ROOTSTOCK_URL: "https://rs.example.com" };
+    expect(wranglerConfig(base, resolveConfig("prod", {}, env), "id").placement).toEqual({ mode: "smart" });
+    expect(wranglerConfig(base, resolveConfig("prod", { placement: "off" }, env), "id").placement).toBeUndefined();
+    expect(wranglerConfig(base, resolveConfig("staging", {}, env), "id").placement).toBeUndefined();
+    expect(wranglerConfig(base, resolveConfig("staging", {}, { ...env, BIZSNAP_PLACEMENT: "smart" }), "id").placement).toEqual({ mode: "smart" });
+    expect(() => resolveConfig("prod", {}, { ...env, BIZSNAP_PLACEMENT: "near" })).toThrow(/placement must be/);
+  });
+
   it("lists every problem", () => {
     expect(() => resolveConfig("Prod", {}, { BIZSNAP_TENANT_MODE: "single", BIZSNAP_PUBLIC_URL: "http://erp.acme.com" })).toThrow(/name must be[\s\S]*Rootstock gateway is missing[\s\S]*tenant id[\s\S]*must be https/);
     expect(() => resolveConfig("x", {}, { BIZSNAP_ROOTSTOCK_URL: "https://rs.example.com", BIZSNAP_DEFAULT_TENANT: "a", BIZSNAP_PUBLIC_URL: "https://other.acct.workers.dev" })).toThrow(/not the workers.dev address/);
