@@ -24,7 +24,7 @@ describe("deploy configuration", () => {
     expect(w).toMatchObject({ name: "bizsnap-host-prod", account_id: "acc", workers_dev: false, routes: [{ pattern: "*.bizsnap.example.com/*", zone_name: "bizsnap.example.com" }] });
     expect(w.d1_databases[0]).toEqual({ binding: "DB", database_name: "bizsnap-host-prod", database_id: "d1-id", migrations_dir: "migrations" });
     expect(w.r2_buckets[0].bucket_name).toBe("bizsnap-host-prod-packages");
-    expect(w.vars).toEqual({ TENANT_MODE: "subdomain", BASE_DOMAIN: "bizsnap.example.com", ROOTSTOCK_URL: "https://rs.example.com", ISSUER_BASE: "https://bizsnap.example.com" });
+    expect(w.vars).toEqual({ TENANT_MODE: "subdomain", BASE_DOMAIN: "bizsnap.example.com", ROOTSTOCK_URL: "https://rs.example.com", ISSUER_BASE: "https://bizsnap.example.com", GRAFT_RUNTIME_ORIGIN: "https://{app}.graftrun.top" });
     expect(base.name).toBe("bizsnap-host");
   });
 
@@ -42,6 +42,15 @@ describe("deploy configuration", () => {
     const own = resolveConfig("prod", {}, { ...env, BIZSNAP_PUBLIC_URL: "https://erp.acme.com", BIZSNAP_ROOTSTOCK_SERVICE: "rootstock" });
     const w = wranglerConfig(base, own, "id");
     expect(w).toMatchObject({ workers_dev: false, routes: [{ pattern: "erp.acme.com", custom_domain: true }], services: [{ binding: "ROOTSTOCK", service: "rootstock" }] });
+  });
+
+  it("runs a preview in header mode only when asked, and never for production", () => {
+    const env = { BIZSNAP_TENANT_MODE: "header", BIZSNAP_ROOTSTOCK_URL: "https://rs.example.com", BIZSNAP_DEFAULT_TENANT: "acme", BIZSNAP_PUBLIC_URL: "https://bizsnap-host-staging.acct.workers.dev" };
+    const c = resolveConfig("staging", {}, env);
+    expect(c).toMatchObject({ tenantMode: "header", tenantHeader: true, workersDev: true, opsUrl: "https://bizsnap-host-staging.acct.workers.dev" });
+    expect(wranglerConfig(base, c, "id").vars).toMatchObject({ TENANT_MODE: "header", ALLOW_HEADER_TENANT: "1", DEFAULT_TENANT: "acme", GRAFT_RUNTIME_ORIGIN: "https://{app}.graftrun.top" });
+    expect(() => resolveConfig("prod", {}, { ...env, BIZSNAP_PUBLIC_URL: "https://bizsnap-host-prod.acct.workers.dev" })).toThrow(/for previews/);
+    expect(wranglerConfig(base, resolveConfig("prod", {}, { BIZSNAP_BASE_DOMAIN: "b.example.com", BIZSNAP_ROOTSTOCK_URL: "https://rs.example.com" }), "id").vars.ALLOW_HEADER_TENANT).toBeUndefined();
   });
 
   it("lists every problem", () => {

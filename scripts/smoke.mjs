@@ -9,7 +9,7 @@
  *   npm run smoke -- --url <url>       any other, in header mode (X-BizSnap-Tenant), like a local wrangler dev
  *
  * --keep leaves the tenant in place to look at it. Deployments in single mode have one tenant only: there is
- * nothing to create, so they are refused.
+ * nothing to create, so they are refused; previews in "header" mode work.
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -48,8 +48,9 @@ if (flags.env) {
   } catch (e) {
     fail(e.message);
   }
-  if (cfg.tenantMode !== "subdomain") fail("a single-tenant deployment has no room for a test tenant; npm run deploy -- --env " + flags.env + " --check checks it without changes");
+  if (cfg.tenantMode === "single") fail("a single-tenant deployment has no room for a test tenant; npm run deploy -- --env " + flags.env + " --check checks it without changes");
   ({ opsUrl, tenantUrl } = cfg);
+  header = Boolean(cfg.tenantHeader);
 } else if (flags.dev || flags.url) {
   opsUrl = (flags.url ?? "http://localhost:" + (process.env.HOST_PORT ?? 8790)).replace(/\/+$/, "");
   tenantUrl = () => opsUrl;

@@ -521,6 +521,7 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 | （模块） | `*.rootstock` 数据模块 | 平台 App 的包（`@bizsnap/platform` 的构建产物）打进 Worker，用于建租户时部署 |
 | `ASSETS` | 静态资源 | Shell 的构建产物 |
 | `TENANT_MODE` | var | `"subdomain"` \| `"single"` \| `"header"`（开发） |
+| `ALLOW_HEADER_TENANT` | var | `"1"`：允许 `header` 模式用于 localhost 以外的地址（仅预发布）；否则 `header` 模式下非 localhost 的请求返回 `500 E_CONFIG` |
 | `BASE_DOMAIN` | var | SaaS 的根域名 |
 | `DEFAULT_TENANT` | var | `single` / `header` 模式的缺省租户 |
 | `ROOTSTOCK_URL` | var | Rootstock 网关 |

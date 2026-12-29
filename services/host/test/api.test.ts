@@ -33,6 +33,15 @@ describe("operator", () => {
     expect((await h.createTenant()).status).toBe(409);
   });
 
+  it("takes the tenant from a header only locally, or in a preview that allows it", async () => {
+    const health = (env: object) => h.app.fetch(new Request("https://preview.example.com/api/health"), { ...h.env, ...env });
+    const refused = await health({});
+    expect(refused.status).toBe(500);
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("E_CONFIG");
+    expect((await health({ ALLOW_HEADER_TENANT: "1" })).status).toBe(200);
+    expect((await health({ TENANT_MODE: "single" })).status).toBe(200);
+  });
+
   it("answers health checks", async () => {
     expect(await h.request("/api/health", { headers: { "x-bizsnap-tenant": "nobody" } })).toMatchObject({ status: 200, json: { ok: true } });
     expect((await h.request("/api/operator/health")).status).toBe(401);

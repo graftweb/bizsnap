@@ -1,5 +1,5 @@
 import type { Env } from "./env.js";
-import { notFound } from "./errors.js";
+import { HttpError, notFound } from "./errors.js";
 import { first } from "./db.js";
 import type { TenantRow } from "./model.js";
 import { TENANT_ID } from "./validate.js";
@@ -19,6 +19,14 @@ export function tenantIdOf(env: Env, request: Request): string | undefined {
     if (h) return TENANT_ID.test(h) ? h : undefined;
   }
   return env.DEFAULT_TENANT || undefined;
+}
+
+const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** "header" mode lets the caller pick the tenant: for development, and previews that ask for it (ALLOW_HEADER_TENANT). */
+export function assertTenantMode(env: Env, request: Request): void {
+  if (env.TENANT_MODE !== "header" || env.ALLOW_HEADER_TENANT === "1" || LOCAL.has(new URL(request.url).hostname)) return;
+  throw new HttpError(500, "E_CONFIG", 'TENANT_MODE "header" is for development; a preview deployment needs ALLOW_HEADER_TENANT=1');
 }
 
 export async function loadTenant(env: Env, request: Request): Promise<TenantRow> {
