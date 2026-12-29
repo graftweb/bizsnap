@@ -1,9 +1,7 @@
+import { Button, Input, Label } from "@bizsnap/ui/components";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../api/http";
 import type { Session, ShellApi } from "../api/types";
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
 import { translator, uiLocale } from "../i18n";
 
 export function LoginPage({ api, onSignedIn }: { api: ShellApi; onSignedIn: (s: Session) => void }) {

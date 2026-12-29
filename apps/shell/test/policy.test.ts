@@ -36,7 +36,8 @@ describe("shellPolicy", () => {
   it("answers synchronously with booleans", () => {
     expect(policy.canCall(app("acme.hr.web"), "acme.crm.web" as never, "x")).toBe(false);
     expect(policy.canCall(app("acme.hr.web"), "host" as never, "bizsnap.ui.toast")).toBe(true);
-    expect(policy.canSubscribe(app("acme.hr.web"), "*", "x")).toBe(true);
+    expect(policy.canSubscribe(app("acme.hr.web"), "host", "x")).toBe(true);
+    expect(policy.canSubscribe(app("acme.hr.web"), "*", "x")).toBe(false);
     expect(policy.canSubscribe(app("acme.hr.web"), app("acme.crm.web"), "x")).toBe(false);
   });
 });

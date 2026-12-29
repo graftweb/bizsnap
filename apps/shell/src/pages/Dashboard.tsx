@@ -1,7 +1,7 @@
+import { Button } from "@bizsnap/ui/components";
 import { LayoutDashboardIcon } from "lucide-react";
 import { Link } from "react-router";
 import { Page } from "../layout/AppLayout";
-import { Button } from "../components/ui/button";
 import { useShell } from "../shell/context";
 
 /** The dashboard. Its grid and editor are the next step; for now it says what is there. */

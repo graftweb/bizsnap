@@ -1,5 +1,6 @@
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
+/** The Shell's toasts (bizsnap.ui.toast), in the theme's popover colours. */
 export function Toaster(props: ToasterProps) {
   return (
     <Sonner

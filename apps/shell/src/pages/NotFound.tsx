@@ -1,5 +1,5 @@
+import { Button } from "@bizsnap/ui/components";
 import { Link, useRouteError } from "react-router";
-import { Button } from "../components/ui/button";
 import { useShell } from "../shell/context";
 
 export function NotFound() {
