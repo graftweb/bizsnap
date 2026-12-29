@@ -119,7 +119,7 @@ export const adminPackageRoutes = new Hono<AppEnv>()
       for (const [appId, byName] of Object.entries(object(b.secrets))) {
         for (const [name, value] of Object.entries(object(byName))) {
           if (!plan.secrets.some((s) => s.appId === appId && s.name === name)) throw invalid(`secrets: ${appId} declares no secret ${name}`);
-          if (typeof value !== "string" || value.length === 0) throw invalid(`secrets.${appId}.${name} must be a string`);
+          if (typeof value !== "string" || value.length === 0 || value.length > 65536) throw invalid(`secrets.${appId}.${name} must be a string of at most 65536 characters`);
           (given[appId] ??= {})[name] = value;
         }
       }

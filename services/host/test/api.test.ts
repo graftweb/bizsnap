@@ -50,6 +50,17 @@ describe("operator", () => {
     expect((await health({ TENANT_MODE: "single" })).status).toBe(200);
   });
 
+  it("keeps reserved names from tenants", async () => {
+    const r = await h.request("/api/operator/tenants", { body: { id: "www", name: "W", admin: { login: "root", name: "Root", password: PASSWORD } }, headers: { authorization: "Bearer operator-key" }, origin: null });
+    expect(r.status).toBe(400);
+    const sub = (host: string) => h.app.fetch(new Request(`https://${host}/api/auth/session`), { ...h.env, TENANT_MODE: "subdomain", BASE_DOMAIN: "bizsnap.test" });
+    expect((await sub("acme.bizsnap.test")).status).toBe(401);
+    // Even a tenant row of that name (made before the name was reserved) is not reached.
+    await h.env.DB.prepare("INSERT INTO tenants (id, name, settings, signing_key, created_at) VALUES ('www', 'W', '{}', 'x', 0)").run();
+    expect((await sub("www.bizsnap.test")).status).toBe(404);
+    expect((await sub("a.b.bizsnap.test")).status).toBe(404);
+  });
+
   it("answers health checks", async () => {
     expect(await h.request("/api/health", { headers: { "x-bizsnap-tenant": "nobody" } })).toMatchObject({ status: 200, json: { ok: true } });
     expect((await h.request("/api/operator/health")).status).toBe(401);
@@ -74,6 +85,12 @@ describe("sessions", () => {
     const r = await h.login("root", PASSWORD);
     expect(r.status).toBe(429);
     expect(r.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("counts wrong current passwords at a password change like failed sign-ins", async () => {
+    for (let i = 0; i < 5; i++) expect((await h.request("/api/auth/password", { body: { current: "wrong-password", next: "another password" }, cookie: root })).status).toBe(401);
+    expect((await h.request("/api/auth/password", { body: { current: PASSWORD, next: "another password" }, cookie: root })).status).toBe(429);
+    expect((await h.login("root", PASSWORD)).status).toBe(429);
   });
 
   it("refuses cross-origin writes", async () => {

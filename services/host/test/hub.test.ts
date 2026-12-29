@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HubCore, MAX_CONNECTION_MS } from "../src/hub/core.js";
+import { HubCore, MAX_CONNECTION_MS, MAX_PER_USER } from "../src/hub/core.js";
 
 async function readAll(stream: ReadableStream<Uint8Array>, until: (text: string) => boolean): Promise<string> {
   const reader = stream.getReader();
@@ -34,6 +34,14 @@ describe("hub", () => {
     now += MAX_CONNECTION_MS;
     hub.tick();
     expect(hub.size).toBe(0);
+  });
+
+  it("keeps a few streams per user", () => {
+    let now = 0;
+    const hub = new HubCore(() => now++);
+    for (let i = 0; i < MAX_PER_USER + 3; i++) hub.connect("alice", "s" + i);
+    hub.connect("bob", "b1");
+    expect(hub.size).toBe(MAX_PER_USER + 1);
   });
 
   it("disconnects users", () => {

@@ -10,7 +10,7 @@ import { installPlatform, platformStatus, type PlatformPackage } from "../platfo
 import { ADMIN_PERMISSION } from "../rbac.js";
 import { adminClient, call, dropClients, HOST_SCOPES, issuerOf, operatorClient } from "../rootstock.js";
 import { publicOrigin } from "../tenant.js";
-import { LOGIN, MIN_PASSWORD, object, optStr, str, TENANT_ID } from "../validate.js";
+import { LOGIN, MIN_PASSWORD, object, optStr, RESERVED_TENANT_IDS, str, TENANT_ID } from "../validate.js";
 
 function sameKey(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a);
@@ -57,6 +57,7 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
   .post("/tenants", async (c) => {
     const b = object(await jsonBody(c));
     const id = str(b, "id", { min: 1, max: 63, pattern: TENANT_ID });
+    if (RESERVED_TENANT_IDS.has(id)) throw new HttpError(400, "E_INVALID", `"${id}" is reserved and cannot be a tenant id`, { issues: [{ path: "id", message: "reserved" }] });
     const name = str(b, "name", { min: 1, max: 100 });
     const a = object(b.admin);
     const login = str(a, "login", { min: 1, max: 128, pattern: LOGIN }).toLowerCase();

@@ -58,6 +58,16 @@ describe("upload and plan", () => {
     expect((await h.request("/api/admin/packages", { cookie: root })).json.items).toEqual([]);
   });
 
+  it("refuses packages that unpack too large or name paths outside", async () => {
+    const { zipSync, strToU8 } = await import("fflate");
+    const bomb = await upload(zipSync({ "bizsnap.json": strToU8("{}"), "assets/a.bin": new Uint8Array(65 * 1024 * 1024) }));
+    expect(bomb.status).toBe(422);
+    expect(bomb.json.error.message).toMatch(/unpacks to more than/);
+    const outside = await upload(zipSync({ "bizsnap.json": strToU8("{}"), "assets/../../x": strToU8("x") }));
+    expect(outside.status).toBe(422);
+    expect(outside.json.error.message).toMatch(/plain relative path/);
+  });
+
   it("refuses broken packages", async () => {
     const r = await upload(new TextEncoder().encode("not a zip"));
     expect(r.status).toBe(422);

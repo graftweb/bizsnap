@@ -165,6 +165,7 @@ export const adminUserRoutes = new Hono<AppEnv>()
     const password = str(b, "password", { min: MIN_PASSWORD, max: 1024 });
     await run(c.env.DB, "UPDATE users SET password_hash = ?, must_change_password = 1, revision = revision + 1 WHERE tenant_id = ? AND id = ?", await hashPassword(password), t.id, u.id);
     await endUserSessions(c.env.DB, t.id, u.id);
+    await revokeRootstock(c, u.id);
     await endLive(c.env, t.id, { users: [u.id] }, "password");
     await audit(c, t.id, { action: "user.password.reset", target: { type: "user", id: u.id, label: u.name } });
     return c.body(null, 204);

@@ -153,4 +153,8 @@ describe("business audit and defaults", () => {
     expect(r.status).toBe(204);
     expect(body).toEqual({ role: "member", value: { cells: [] } });
   });
+
+  it("checks the key of a default to delete", async () => {
+    expect((await h.request("/api/admin/defaults/..%2Faudit", { method: "DELETE", cookie: root })).status).toBe(400);
+  });
 });

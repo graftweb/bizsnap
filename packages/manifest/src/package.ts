@@ -40,11 +40,52 @@ export type CheckResult =
   | { ok: true; manifest: BizSnapManifest; apps: CheckedApp[]; issues: ManifestIssue[] }
   | { ok: false; manifest?: BizSnapManifest; apps: CheckedApp[]; issues: ManifestIssue[] };
 
-/** Unpacks a .bizsnap (a ZIP) into its files. Directories are dropped. */
-export function unpack(zip: Uint8Array): PackageFiles {
-  const out: PackageFiles = new Map();
-  for (const [path, data] of Object.entries(unzipSync(zip))) if (!path.endsWith("/")) out.set(path, data);
-  return out;
+/** How much a ZIP may unpack to, so that a small archive cannot exhaust memory (a ZIP bomb). */
+export interface UnpackLimits {
+  maxEntries: number;
+  /** The sum of the entries' sizes. */
+  maxBytes: number;
+}
+
+export const UNPACK_LIMITS: UnpackLimits = { maxEntries: 5000, maxBytes: 64 * 1024 * 1024 };
+
+/** A ZIP over the limits, or with an entry name that is not a plain relative path. */
+export class UnpackError extends Error {
+  override name = "UnpackError";
+}
+
+/** A relative path without ".", "..", empty segments, backslashes or control characters. */
+export function isSafePath(path: string): boolean {
+  if (!path || path.length > 512 || path.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(path)) return false;
+  const parts = (path.endsWith("/") ? path.slice(0, -1) : path).split("/");
+  return parts.every((p) => p !== "" && p !== "." && p !== "..");
+}
+
+/**
+ * Reads a ZIP's entries within limits; only those `want` accepts are decompressed. The sizes are those of the
+ * central directory, which the decompression does not exceed.
+ */
+function unzipBounded(zip: Uint8Array, limits: UnpackLimits, want: (name: string, size: number) => boolean = () => true): { files: Record<string, Uint8Array>; names: string[] } {
+  let entries = 0;
+  let bytes = 0;
+  const names: string[] = [];
+  const files = unzipSync(zip, {
+    filter: (f) => {
+      if (++entries > limits.maxEntries) throw new UnpackError(`more than ${limits.maxEntries} entries`);
+      if (!isSafePath(f.name)) throw new UnpackError(`not a plain relative path: ${JSON.stringify(f.name.slice(0, 100))}`);
+      if (f.name.endsWith("/")) return false;
+      bytes += f.originalSize;
+      if (bytes > limits.maxBytes) throw new UnpackError(`unpacks to more than ${limits.maxBytes} bytes`);
+      names.push(f.name);
+      return want(f.name, f.originalSize);
+    },
+  });
+  return { files, names };
+}
+
+/** Unpacks a .bizsnap (a ZIP) into its files, within limits (UnpackError otherwise). Directories are dropped. */
+export function unpack(zip: Uint8Array, limits: UnpackLimits = UNPACK_LIMITS): PackageFiles {
+  return new Map(Object.entries(unzipBounded(zip, limits).files));
 }
 
 /** Packs files into a .bizsnap. Packages are already compressed, so they are stored as they are. */
@@ -163,15 +204,23 @@ export async function checkPackage(input: PackageFiles | Uint8Array): Promise<Ch
   return ok ? { ok, manifest, apps, issues } : { ok, manifest, apps, issues };
 }
 
+/** Manifests of front ends and backends are small; only the manifest is decompressed. */
+const MAX_INNER_MANIFEST = 1024 * 1024;
+
 function innerManifest(zip: Uint8Array, name: string, path: string, err: (path: string, code: string, message: string) => void): { manifest: Record<string, unknown>; paths: string[] } | undefined {
   let entries: Record<string, Uint8Array>;
+  let names: string[];
   try {
-    entries = unzipSync(zip);
-  } catch {
-    err(path, "zip", `${path} is not a ZIP file`);
+    ({ files: entries, names } = unzipBounded(zip, UNPACK_LIMITS, (n, size) => n === name && size <= MAX_INNER_MANIFEST));
+  } catch (e) {
+    err(path, "zip", e instanceof UnpackError ? `${path}: ${e.message}` : `${path} is not a ZIP file`);
     return undefined;
   }
   const raw = entries[name];
+  if (!raw && names.includes(name)) {
+    err(path, "too-large", `${name} in ${path} is larger than ${MAX_INNER_MANIFEST} bytes`);
+    return undefined;
+  }
   if (!raw) {
     err(path, "missing-file", `${path} has no ${name} at its root`);
     return undefined;
@@ -179,7 +228,7 @@ function innerManifest(zip: Uint8Array, name: string, path: string, err: (path: 
   try {
     const manifest = JSON.parse(strFromU8(raw));
     if (!isObj(manifest)) throw new Error("not an object");
-    return { manifest, paths: Object.keys(entries).filter((p) => !p.endsWith("/")) };
+    return { manifest, paths: names };
   } catch (e) {
     err(path, "json", `${name} in ${path} is not a JSON object: ${(e as Error).message}`);
     return undefined;

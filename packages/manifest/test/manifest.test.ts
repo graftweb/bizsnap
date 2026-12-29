@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { checkPackage, pack, sha256Digest, unpack, validateManifest, type BizSnapManifest } from "@bizsnap/manifest";
+import { checkPackage, isSafePath, pack, sha256Digest, unpack, UnpackError, validateManifest, type BizSnapManifest } from "@bizsnap/manifest";
 
 const base = (): BizSnapManifest => ({
   bizsnap: 1,
@@ -148,5 +148,30 @@ describe("checkPackage", () => {
     const f = files(base());
     const back = unpack(pack(f));
     expect([...back.keys()].sort()).toEqual([...f.keys()].sort());
+  });
+
+  it("unpacks within limits", () => {
+    // 4 MiB of zeros deflate to a few KiB.
+    const bomb = zipSync({ "a.bin": new Uint8Array(4 * 1024 * 1024), "b.bin": new Uint8Array(4 * 1024 * 1024) });
+    expect(bomb.byteLength).toBeLessThan(64 * 1024);
+    expect(() => unpack(bomb, { maxEntries: 10, maxBytes: 6 * 1024 * 1024 })).toThrow(UnpackError);
+    expect(unpack(bomb, { maxEntries: 10, maxBytes: 8 * 1024 * 1024 }).size).toBe(2);
+    expect(() => unpack(zipSync({ a: strToU8("1"), b: strToU8("2"), c: strToU8("3") }), { maxEntries: 2, maxBytes: 100 })).toThrow(/more than 2 entries/);
+  });
+
+  it("refuses entry names that are not plain relative paths", () => {
+    for (const bad of ["../x", "a/../../x", "/etc/passwd", "a\\b", "a//b", "./a", "a\u0000b"]) {
+      expect(isSafePath(bad)).toBe(false);
+      expect(() => unpack(zipSync({ [bad]: strToU8("x") }))).toThrow(UnpackError);
+    }
+    expect(isSafePath("assets/icons/a.svg")).toBe(true);
+    expect(isSafePath("assets/")).toBe(true);
+  });
+
+  it("reports a nested front end that unpacks too large", async () => {
+    const f = files(base());
+    f.set("apps/acme.crm.web.graft", zipSync({ "graft.json": strToU8("{}"), "big.bin": new Uint8Array(65 * 1024 * 1024) }));
+    const r = await checkPackage(f);
+    expect(r.issues.find((i) => i.path === "apps/acme.crm.web.graft")?.message).toMatch(/unpacks to more than/);
   });
 });
