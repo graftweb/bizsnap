@@ -1,0 +1,21 @@
+{
+  "name": "bizsnap",
+  "version": "0.0.1",
+  "description": "Placeholder: the BizSnap command-line tool is @bizsnap/cli (npx @bizsnap/cli).",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/graftweb/bizsnap.git"
+  },
+  "homepage": "https://github.com/graftweb/bizsnap#readme",
+  "bin": {
+    "bizsnap": "bin.js"
+  },
+  "files": [
+    "bin.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}
