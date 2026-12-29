@@ -1,4 +1,4 @@
-/** An R2Bucket in memory: put, get and delete. */
+/** An R2Bucket in memory: put, get, head, list and delete. */
 export function createR2(): R2Bucket {
   const objects = new Map<string, Uint8Array>();
   const toBytes = async (v: unknown): Promise<Uint8Array> => {
@@ -19,6 +19,9 @@ export function createR2(): R2Bucket {
     },
     async delete(keys: string | string[]) {
       for (const k of Array.isArray(keys) ? keys : [keys]) objects.delete(k);
+    },
+    async list(o: { prefix?: string } = {}) {
+      return { objects: [...objects.keys()].filter((k) => k.startsWith(o.prefix ?? "")).map((key) => ({ key })), truncated: false, delimitedPrefixes: [] };
     },
     async head(key: string) {
       return objects.has(key) ? ({ key } as R2Object) : null;

@@ -501,8 +501,12 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 |---|---|---|
 | `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password } }` | 201 `TenantInfo & { platform?: { installed: boolean; version?: string; deployment?: string; error?: string } }`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略），声明 host scopes，最后部署平台 App（失败时租户照常可用，可以重试下一项） |
 | `POST /api/operator/tenants/{id}/platform` | — | 200 `{ version, deployment }`：（重新）部署这个构建自带的平台 App；包没有变化时不产生新部署。升级 Host 后对每个租户调用一次 |
+| `GET /api/operator/tenants/{id}/platform` | — | 200 `{ bundled: { version, digest }, active: { deployment, version, digest } \| null, upToDate: boolean }`：租户当前运行的平台 App 是否就是这个构建自带的 |
 | `GET /api/operator/tenants` | — | `Page<TenantInfo & { createdAt: Timestamp }>` |
-| `DELETE /api/operator/tenants/{id}` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）和 D1 中的租户数据 |
+| `DELETE /api/operator/tenants/{id}` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）、D1 中的租户数据（含包、安装记录、任务、组织单元）和 R2 中 `t/{id}/` 下的文件 |
+| `GET /api/operator/health` | — | 200 / 503 `{ ok, checks: { db, packages, rootstock } }`：每项为 `"ok"` 或错误信息；`rootstock` 同时检验 operator key |
+
+另有不需要认证、不区分租户的 `GET /api/health` → 200 `{ ok: true }`（D1 不可用时 503 `{ ok: false }`），供负载均衡和部署检查使用。
 
 ---
 

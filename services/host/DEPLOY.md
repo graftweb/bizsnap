@@ -2,6 +2,55 @@
 
 一个 Worker 同时提供 Shell 的静态文件（`apps/shell/dist`）、`/api`（Shell 和管理后台）和 `/host/v1`（App 经 Rootstock 调用的 Host 接口）。下面以 SaaS 多租户为例；企业自有账户（单租户）的差异见第 7 节。
 
+## 自动部署（推荐）
+
+仓库根目录的 `scripts/deploy.mjs` 把下面第 1–5 步和第 8 步做成一条命令，`scripts/smoke.mjs` 做端到端冒烟。两者都可以只靠环境变量运行，反复执行也安全：已经存在的 D1、R2 和 secret 会保留。
+
+```sh
+export CLOUDFLARE_API_TOKEN=…            # 或者先 npx wrangler login
+export CLOUDFLARE_ACCOUNT_ID=…
+export BIZSNAP_BASE_DOMAIN=bizsnap.example.com
+export BIZSNAP_ROOTSTOCK_URL=https://rootstock-bizsnap.<account>.workers.dev
+export OPERATOR_KEY=… ROOTSTOCK_OPERATOR_KEY=… KEY_ENCRYPTION_KEY=…   # 见第 3 节
+
+npm run deploy -- --env prod --dry-run   # 只解析配置并打包，不做任何改动
+npm run deploy -- --env prod             # 创建缺少的资源 → 构建 → 远程迁移 → 部署 → 更新各租户的平台 App → 只读检查
+npm run deploy -- --env prod --check     # 只做只读检查
+npm run smoke -- --env prod              # 建测试租户 → 登录 → 安装 fullstack 模板 → 调用后端 → 卸载 → 删除租户
+```
+
+`--env` 是部署的名字（小写字母、数字、连字符），用于缺省的资源名和配置文件 `.deploy/<名字>.json`（不入库，可以用 `--config <文件>` 指定别的）。配置文件里的每一项都可以用环境变量覆盖：
+
+| 配置项 | 环境变量 | 缺省值与说明 |
+|---|---|---|
+| `accountId` | `CLOUDFLARE_ACCOUNT_ID` | wrangler 登录账户只有一个时可以省略 |
+| `workerName` | `BIZSNAP_WORKER_NAME` | `bizsnap-host-<名字>` |
+| `d1Name` | `BIZSNAP_D1_NAME` | 与 Worker 同名 |
+| `r2Bucket` | `BIZSNAP_R2_BUCKET` | `<Worker 名>-packages` |
+| `tenantMode` | `BIZSNAP_TENANT_MODE` | 有 `baseDomain` 时为 `subdomain`，否则为 `single` |
+| `baseDomain` | `BIZSNAP_BASE_DOMAIN` | SaaS 的根域名；生成通配路由 `*.<baseDomain>/*` |
+| `zoneName` | `BIZSNAP_ZONE_NAME` | 缺省等于 `baseDomain` |
+| `defaultTenant` | `BIZSNAP_DEFAULT_TENANT` | 单租户的租户 id |
+| `publicUrl` | `BIZSNAP_PUBLIC_URL` | 单租户的 Shell 地址：`*.workers.dev` 地址（必须是这个 Worker 的）不加路由，其他域名作为 Worker 的自定义域名 |
+| `rootstockUrl` | `BIZSNAP_ROOTSTOCK_URL` | 必填，https |
+| `rootstockService` | `BIZSNAP_ROOTSTOCK_SERVICE` | 可选：同账户 Rootstock Worker 的服务绑定（第 7 节） |
+| `issuerBase` | `BIZSNAP_ISSUER_BASE` | SaaS 为 `https://<baseDomain>`，单租户为 `publicUrl`；登记租户后不要再改 |
+| `vars` | `BIZSNAP_VARS`（JSON） | 额外的 Worker 变量 |
+
+脚本根据 `wrangler.jsonc` 生成 `services/host/wrangler.deploy-<名字>.json`（不入库），填入资源名、D1 id、变量和路由，之后的 wrangler 命令都用它；Durable Object 的迁移随部署执行。
+
+secret 只从同名环境变量读取，不会打印，经临时文件（权限 600，部署后删除）随 `wrangler deploy --secrets-file` 上传：
+
+- Worker 上还没有的 secret 必须提供，否则在部署前报错。
+- 已有的 secret 保持不变；加 `--update-secrets` 时用环境变量替换 `OPERATOR_KEY` 和 `ROOTSTOCK_OPERATOR_KEY`。
+- `KEY_ENCRYPTION_KEY` 一旦写入就不会被脚本替换（见第 3 节）。
+
+没有 `OPERATOR_KEY` 环境变量时，脚本跳过"更新各租户的平台 App"和需要运营 key 的检查。只读检查包括：`GET /api/health`、Shell 首页、`GET /api/operator/health`（D1、R2、Rootstock 及其 operator key），以及每个租户的平台 App 是否为这个构建自带的版本、租户的 `/api/catalog` 是否返回 401（租户解析和 API 正常）。
+
+`npm run smoke` 需要 `OPERATOR_KEY`，只支持 SaaS（`subdomain`）部署，因为单租户部署无法再建测试租户；单租户请用 `--check`。本地用 `npm run smoke -- --dev` 对 `npm run dev:full` 的环境执行。失败时脚本仍会删除测试租户；加 `--keep` 保留它以便排查。
+
+下面是脚本所做步骤的手动版本。
+
 ## 0. 前提
 
 - 一个可用的 Rootstock 网关，并有它的 operator key。例如 `https://rootstock-bizsnap.<account>.workers.dev`。

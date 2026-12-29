@@ -18,7 +18,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p examples/test && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dev:full": "node scripts/dev.mjs"
+    "dev:full": "node scripts/dev.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

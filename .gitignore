@@ -14,3 +14,5 @@ playwright-report/
 *.rootstock
 .dev/
 packages/cli/templates/
+.deploy/
+services/host/wrangler.deploy-*.json
