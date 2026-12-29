@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { validateManifest as validateGraftManifest } from "@graftweb/protocol/manifest";
+import { checkPackage as checkGraftPackage, type PackageLimits } from "@graftweb/pack";
 import { validateManifest as validateRootstockManifest } from "@graftweb/rootstock-protocol";
 import { parsePermission } from "./names.js";
 import type { BizSnapManifest, ManifestIssue } from "./types.js";
@@ -14,10 +14,14 @@ export const PACKAGE_MEDIA_TYPE = "application/vnd.bizsnap.package+zip";
 
 export type PackageFiles = Map<string, Uint8Array>;
 
-/** What the front end of an app asks for, as its graft.json says. */
+/** What the front end of an app asks for, as its graft.json says, and the package as Graft imports it. */
 export interface FrontEndInfo {
   path: string;
+  /** graft.json, as Graft's checks normalize it. */
   manifest: Record<string, unknown>;
+  version: string;
+  /** The content hash of the Graft package's index. */
+  contentHash: string;
 }
 
 /** What the backend of an app offers and asks for, as its rootstock.json says. */
@@ -48,6 +52,12 @@ export interface UnpackLimits {
 }
 
 export const UNPACK_LIMITS: UnpackLimits = { maxEntries: 5000, maxBytes: 64 * 1024 * 1024 };
+
+/** The largest .bizsnap file the host accepts. */
+export const MAX_PACKAGE_BYTES = 50 * 1024 * 1024;
+
+/** The limits of Graft's checks for a front end: it may not unpack to more than the whole package may. */
+export const GRAFT_LIMITS: Partial<PackageLimits> = { maxFiles: UNPACK_LIMITS.maxEntries, maxTotalSize: UNPACK_LIMITS.maxBytes, maxFileSize: UNPACK_LIMITS.maxBytes };
 
 /** A ZIP over the limits, or with an entry name that is not a plain relative path. */
 export class UnpackError extends Error {
@@ -107,12 +117,17 @@ export async function sha256Digest(data: Uint8Array): Promise<string> {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * Checks a whole package: bizsnap.json, and against it the graft.json and rootstock.json of every app it
- * contains. The same checks run when a package is installed.
+ * Checks a whole package: bizsnap.json, its front ends with Graft's own package checks (paths, file hashes,
+ * limits, graft.json), and against bizsnap.json the graft.json and rootstock.json of every app it contains. The
+ * host runs the same checks when a package is uploaded and installed.
  */
 export async function checkPackage(input: PackageFiles | Uint8Array): Promise<CheckResult> {
-  const files = input instanceof Uint8Array ? unpack(input) : input;
   const issues: ManifestIssue[] = [];
+  if (input instanceof Uint8Array && input.byteLength > MAX_PACKAGE_BYTES) {
+    issues.push({ severity: "error", path: "", code: "too-large", message: `the package is larger than ${MAX_PACKAGE_BYTES / 1024 / 1024} MB, the most the host accepts` });
+    return { ok: false, apps: [], issues };
+  }
+  const files = input instanceof Uint8Array ? unpack(input) : input;
   const err = (path: string, code: string, message: string, hint?: string) =>
     issues.push({ severity: "error", path, code, message, ...(hint ? { hint } : {}) });
   const warn = (path: string, code: string, message: string, hint?: string) =>
@@ -141,17 +156,16 @@ export async function checkPackage(input: PackageFiles | Uint8Array): Promise<Ch
     const checked: CheckedApp = { id: app.id };
     apps.push(checked);
     if (app.graft) {
-      const inner = innerManifest(files.get(app.graft)!, "graft.json", app.graft, err);
-      if (inner) {
-        // Graft names package files by their URL path.
-        const r = validateGraftManifest(inner.manifest, { files: inner.paths.map((p) => "/" + p) });
-        for (const x of r.issues) issues.push({ ...x, path: `${app.graft}:${x.path}` });
-        if (inner.manifest.id !== app.id) err(`apps[${i}].graft`, "id-mismatch", `${app.graft} has id "${String(inner.manifest.id)}", not "${app.id}"`);
-        const routing = inner.manifest.routing;
+      const g = await checkGraftPackage(files.get(app.graft)!, { limits: GRAFT_LIMITS });
+      for (const x of g.issues) issues.push({ ...x, path: x.path ? `${app.graft}:${x.path}` : app.graft });
+      if (g.ok) {
+        const inner = g.index.manifest as unknown as Record<string, unknown>;
+        if (inner.id !== app.id) err(`apps[${i}].graft`, "id-mismatch", `${app.graft} has id "${String(inner.id)}", not "${app.id}"`);
+        const routing = inner.routing;
         if (bound.has(app.id) && !(isObj(routing) && routing.bindable === true)) {
           err(`apps[${i}].graft`, "not-bindable", `app "${app.id}" is used by a route or a widget, but its graft.json does not say routing.bindable`, 'Add "routing": { "bindable": true } to its graft.json.');
         }
-        checked.graft = { path: app.graft, manifest: inner.manifest };
+        checked.graft = { path: app.graft, manifest: inner, version: g.index.version, contentHash: g.index.contentHash };
       }
     }
     if (app.rootstock) {
@@ -207,7 +221,7 @@ export async function checkPackage(input: PackageFiles | Uint8Array): Promise<Ch
 /** Manifests of front ends and backends are small; only the manifest is decompressed. */
 const MAX_INNER_MANIFEST = 1024 * 1024;
 
-function innerManifest(zip: Uint8Array, name: string, path: string, err: (path: string, code: string, message: string) => void): { manifest: Record<string, unknown>; paths: string[] } | undefined {
+function innerManifest(zip: Uint8Array, name: string, path: string, err: (path: string, code: string, message: string) => void): { manifest: Record<string, unknown> } | undefined {
   let entries: Record<string, Uint8Array>;
   let names: string[];
   try {
@@ -228,7 +242,7 @@ function innerManifest(zip: Uint8Array, name: string, path: string, err: (path: 
   try {
     const manifest = JSON.parse(strFromU8(raw));
     if (!isObj(manifest)) throw new Error("not an object");
-    return { manifest, paths: names };
+    return { manifest };
   } catch (e) {
     err(path, "json", `${name} in ${path} is not a JSON object: ${(e as Error).message}`);
     return undefined;

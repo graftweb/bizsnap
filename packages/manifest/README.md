@@ -6,7 +6,7 @@ The manifest of BizSnap App packages, `bizsnap.json`: its TypeScript types, its 
 import { checkPackage, validateManifest, pack, unpack } from "@bizsnap/manifest";
 
 validateManifest(JSON.parse(text));          // { ok, manifest, issues } — bizsnap.json on its own
-const r = await checkPackage(bytes);          // the whole package, with the graft.json and rootstock.json of each app
+const r = await checkPackage(bytes);          // the whole package, as the host checks it on upload: each front end with @graftweb/pack, each rootstock.json
 if (!r.ok) console.table(r.issues);           // [{ severity, path, code, message, hint? }]
 ```
 

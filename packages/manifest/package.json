@@ -27,7 +27,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@graftweb/protocol": "^0.5.1",
+    "@graftweb/pack": "^0.5.1",
     "@graftweb/rootstock-protocol": "^0.3.0",
     "fflate": "^0.8.2"
   }

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { Localized } from "@bizsnap/manifest";
+import { MAX_PACKAGE_BYTES, type Localized } from "@bizsnap/manifest";
 import { audit } from "../audit.js";
 import type { AppEnv, Ctx } from "../context.js";
 import { all, first, json, stmt } from "../db.js";
@@ -9,7 +9,7 @@ import { iso, type TenantRow } from "../model.js";
 import { createJob, getJob, jobOut, startJob, type JobRow } from "../packages/jobs.js";
 import { plan as makePlan, qualified, type InstallPlan } from "../packages/plan.js";
 import { compareVersions } from "../packages/semver.js";
-import { getInstall, installedPackages, loadVersion, MAX_PACKAGE_BYTES, storePackage, type Loaded } from "../packages/store.js";
+import { getInstall, installedPackages, loadVersion, storePackage, type Loaded } from "../packages/store.js";
 import { adminClient, call } from "../rootstock.js";
 import { publish } from "../hub/publish.js";
 import { object, strList } from "../validate.js";

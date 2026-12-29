@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { checkPackage, isSafePath, pack, sha256Digest, unpack, UnpackError, validateManifest, type BizSnapManifest } from "@bizsnap/manifest";
+import { checkPackage as checkGraftPackage } from "@graftweb/pack";
+import { checkPackage, isSafePath, MAX_PACKAGE_BYTES, pack, sha256Digest, unpack, UnpackError, validateManifest, type BizSnapManifest } from "@bizsnap/manifest";
 
 const base = (): BizSnapManifest => ({
   bizsnap: 1,
@@ -172,6 +173,26 @@ describe("checkPackage", () => {
     const f = files(base());
     f.set("apps/acme.crm.web.graft", zipSync({ "graft.json": strToU8("{}"), "big.bin": new Uint8Array(65 * 1024 * 1024) }));
     const r = await checkPackage(f);
-    expect(r.issues.find((i) => i.path === "apps/acme.crm.web.graft")?.message).toMatch(/unpacks to more than/);
+    expect(r.ok).toBe(false);
+    expect(r.issues.find((i) => i.path.startsWith("apps/acme.crm.web.graft"))?.message).toMatch(/larger than/);
+  });
+
+  it("checks front ends as Graft imports them", async () => {
+    const f = files(base());
+    const graft = f.get("apps/acme.crm.web.graft")!;
+    const ok = await checkPackage(f);
+    const g = await checkGraftPackage(graft);
+    expect(g.ok && ok.apps[0]?.graft).toMatchObject({ version: "1.2.0", contentHash: g.ok ? g.index.contentHash : "" });
+
+    f.set("apps/acme.crm.web.graft", zip({ "graft.json": JSON.stringify({ graft: 1, id: "acme.crm.web", version: "1.2.0", routing: { bindable: true } }), "index.html": "<!doctype html>", "__graft/x.js": "" }));
+    const r = await checkPackage(f);
+    expect(r.ok).toBe(false);
+    expect(r.issues).toContainEqual(expect.objectContaining({ severity: "error", path: "apps/acme.crm.web.graft:__graft/x.js", code: "path" }));
+  });
+
+  it("refuses a .bizsnap larger than the host accepts", async () => {
+    const r = await checkPackage(new Uint8Array(MAX_PACKAGE_BYTES + 1));
+    expect(r.ok).toBe(false);
+    expect(r.issues.map((i) => i.code)).toEqual(["too-large"]);
   });
 });
