@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@bizsnap/sdk": [
+        "../../packages/sdk/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "server",
+    "test",
+    "rootstock-env.d.ts"
+  ]
+}
