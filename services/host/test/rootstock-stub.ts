@@ -69,6 +69,8 @@ export function createRootstockStub() {
   const tenants = new Map<string, Record<string, unknown>>();
   /** Calls answered with a 500, by "<method> <path>". */
   const refused = new Set<string>();
+  /** Calls answered with a 500 once, then as usual. */
+  const refusedOnce = new Set<string>();
   const lacks = (id: string) => {
     const x = missing.get(id);
     return !!x && (x.app.length > 0 || x.delegate.length > 0 || x.offline || x.egress.length > 0 || x.public.length > 0);
@@ -95,7 +97,7 @@ export function createRootstockStub() {
       if (type.includes("x-www-form-urlencoded")) body = Object.fromEntries(new URLSearchParams(text));
       calls.push({ method: req.method, path: url.pathname, body });
       const p = url.pathname;
-      if (refused.has(`${req.method} ${p}`)) return error(500, "E_INTERNAL", "refused by the test");
+      if (refused.has(`${req.method} ${p}`) || refusedOnce.delete(`${req.method} ${p}`)) return error(500, "E_INTERNAL", "refused by the test");
       if (p === "/.well-known/jwks.json") return Response.json(jwks);
       const g = /^\/[a-z0-9-]+\/([^/]+)(\/.*)$/.exec(p);
       if (g && !p.startsWith("/v1/")) {
@@ -253,5 +255,5 @@ export function createRootstockStub() {
       return Response.json(body && typeof body === "object" ? body : {});
     },
   };
-  return { fetcher: fetcher as unknown as Fetcher, calls, apps, audit, failing, missing, groups, refused, tenants, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
+  return { fetcher: fetcher as unknown as Fetcher, calls, apps, audit, failing, missing, groups, refused, refusedOnce, tenants, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
 }

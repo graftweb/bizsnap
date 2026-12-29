@@ -8,7 +8,7 @@ import { forbidden, notFound } from "../errors.js";
 import { authed, jsonBody } from "../middleware.js";
 import { ORG_UNITS_SQL, PACKAGE_APPS_SQL, tenantSettings, type AppRow } from "../model.js";
 import { ceiling } from "../rbac.js";
-import { call, gatewayOf, tokenClient } from "../rootstock.js";
+import { call, gatewayOf, idempotent, tokenClient } from "../rootstock.js";
 import { object, optStr, str } from "../validate.js";
 
 export const tokenRoutes = new Hono<AppEnv>().use("*", authed).post("/", async (c) => {
@@ -42,15 +42,17 @@ export const tokenRoutes = new Hono<AppEnv>().use("*", authed).post("/", async (
   const claims: BizSnapClaims = { name: u.name, roles: c.get("roles"), locale: u.locale ?? s.defaultLocale, tz: u.time_zone ?? s.defaultTimeZone, ...(orgUnits.length ? { orgUnits } : {}) };
   const tokens = await tokenClient(c.env, t);
   const r = await call(
-    tokens.exchange({
-      app: target,
-      userId: u.id,
-      scope: scope.join(" "),
-      via: azp !== undefined ? "graft" : "direct",
-      ...(azp !== undefined ? { azp } : {}),
-      ...(narrow !== undefined ? { narrow } : {}),
-      claims: claims as unknown as Record<string, unknown>,
-    }),
+    idempotent(() =>
+      tokens.exchange({
+        app: target,
+        userId: u.id,
+        scope: scope.join(" "),
+        via: azp !== undefined ? "graft" : "direct",
+        ...(azp !== undefined ? { azp } : {}),
+        ...(narrow !== undefined ? { narrow } : {}),
+        claims: claims as unknown as Record<string, unknown>,
+      }),
+    ),
   );
   return c.json({ access_token: r.access_token, expires_in: Math.max(0, Math.floor((r.expiresAt - Date.now()) / 1000)), scope: r.scope, gateway: gatewayOf(c.env, t.id) });
 });

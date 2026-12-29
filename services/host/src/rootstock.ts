@@ -72,6 +72,19 @@ export function upstream(e: unknown): HttpError {
   return new HttpError(502, "E_UPSTREAM", "Rootstock is unreachable: " + ((e as Error)?.message ?? String(e)));
 }
 
+/**
+ * A call that changes nothing, tried once more when Rootstock fails with a 5xx or cannot be reached (a deployment of
+ * the gateway, a Durable Object being reset).
+ */
+export async function idempotent<T>(f: () => Promise<T>): Promise<T> {
+  try {
+    return await f();
+  } catch (e) {
+    if (e instanceof RootstockApiError && e.httpStatus < 500) throw e;
+    return await f();
+  }
+}
+
 export async function call<T>(p: Promise<T>): Promise<T> {
   try {
     return await p;
