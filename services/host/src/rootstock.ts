@@ -6,6 +6,7 @@ import { createAdminClient, createOperatorClient, createTokenClient, importSigni
 import type { HostScopes } from "@graftweb/rootstock-protocol";
 import type { Env } from "./env.js";
 import { HttpError } from "./errors.js";
+import { HOST_API } from "./host-api-doc.js";
 import { unseal } from "./crypto.js";
 import type { TenantRow } from "./model.js";
 
@@ -19,6 +20,21 @@ export const HOST_SCOPES: HostScopes = {
   "org.read": { description: "Read the organization units", principals: ["user", "app"] },
   push: { description: "Push live events to users", principals: ["app"] },
 };
+
+/** JSON with object keys sorted, to compare what Rootstock keeps with what this build declares. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]";
+  if (v && typeof v === "object") return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + canonical((v as Record<string, unknown>)[k])).join(",") + "}";
+  return JSON.stringify(v);
+}
+
+/** Declares the host scopes and describes the host API in the tenant's Rootstock, unless they are so already. */
+export async function describeHost(env: Env, t: TenantRow): Promise<void> {
+  const admin = await adminClient(env, t);
+  const [scopes, api] = await Promise.all([admin.getHostScopes().catch(() => undefined), admin.getHostApi().catch(() => undefined)]);
+  if (canonical(scopes) !== canonical(HOST_SCOPES)) await admin.putHostScopes(HOST_SCOPES);
+  if (canonical(api) !== canonical(HOST_API)) await admin.putHostApi(HOST_API);
+}
 
 export function fetcherOf(env: Env): typeof fetch {
   const binding = env.ROOTSTOCK;
