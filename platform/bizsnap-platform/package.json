@@ -12,9 +12,9 @@
   },
   "dependencies": {
     "@bizsnap/sdk": "0.0.0",
-    "@graftweb/rootstock": "^0.3.0"
+    "@graftweb/rootstock": "^0.4.0"
   },
   "devDependencies": {
-    "@graftweb/rootstock-cli": "^0.3.0"
+    "@graftweb/rootstock-cli": "^0.4.0"
   }
 }

@@ -15,11 +15,11 @@
   "dependencies": {
     "@bizsnap/sdk": "0.0.0",
     "@bizsnap/server-sdk": "0.0.0",
-    "@graftweb/rootstock": "^0.3.0"
+    "@graftweb/rootstock": "^0.4.0"
   },
   "devDependencies": {
-    "@graftweb/rootstock-cli": "^0.3.0",
-    "@graftweb/rootstock-server": "^0.3.0",
+    "@graftweb/rootstock-cli": "^0.4.0",
+    "@graftweb/rootstock-server": "^0.4.0",
     "@types/node": "^22.20.8",
     "typescript": "^5.9.0",
     "vitest": "^4.1.12",

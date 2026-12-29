@@ -68,24 +68,26 @@ describe("permissions", () => {
     expect((await r.json()).error).toMatchObject({ code: "BIZSNAP_PERMISSION_REQUIRED", permissions: ["app:acme.md.web:customers.read"] });
     const ok = new Response("fine");
     expect(await fromRootstock("acme.md.web", ok)).toBe(ok);
-    // The gateway's own refusal, before the user allowed anything of the other app: what the caller says it needs.
-    const gateway = () => Response.json({ error: { code: "E_FORBIDDEN", message: "app:acme.crm.web: no scope of the target is allowed" } }, { status: 403 });
-    expect((await (await fromRootstock("acme.crm.web", gateway(), { needs: ["deals.read"] })).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
-    expect((await fromRootstock("acme.crm.web", gateway())).status).toBe(403);
+    // A refusal that names nothing to ask for passes unchanged.
+    const unnamed = Response.json({ error: { code: "E_FORBIDDEN", message: "app:acme.crm.web: no scope of the target is allowed" } }, { status: 403 });
+    expect(await fromRootstock("acme.crm.web", unnamed)).toBe(unnamed);
+    // env.RS used after the invocation's wall clock: not a permission to ask for.
+    const expired = Response.json({ error: { code: "E_CONTEXT_EXPIRED", message: "expired", detail: { expiredAt: "2026-12-29T00:00:00.000Z" } } }, { status: 503 });
+    expect(await fromRootstock("acme.crm.web", expired)).toBe(expired);
     // Rootstock's denials with full names: a missing consent, or the ceiling of the user's token.
     const denied = (code: string, reason: string) => Response.json({ error: { code, message: "denied", detail: { permissions: ["app:acme.crm.web:deals.read"], appId: "acme.sales.web", userId: "u1", reason } } }, { status: 403 });
     expect((await (await fromRootstock("acme.crm.web", denied("E_CONSENT_REQUIRED", "consent"))).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
-    expect((await (await fromRootstock("acme.crm.web", denied("E_FORBIDDEN", "ceiling"), { needs: ["other"] })).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
+    expect((await (await fromRootstock("acme.crm.web", denied("E_FORBIDDEN", "ceiling"))).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
     const grant = denied("E_SCOPE_NOT_GRANTED", "grant");
-    expect(await fromRootstock("acme.crm.web", grant, { needs: ["deals.read"] })).toBe(grant);
+    expect(await fromRootstock("acme.crm.web", grant)).toBe(grant);
     const offlineGrant = denied("E_CONSENT_REQUIRED", "grant");
     expect(await fromRootstock("acme.crm.web", offlineGrant)).toBe(offlineGrant);
     // The target offers this kind of caller no such scope: asking the user cannot help.
     const principal = denied("E_FORBIDDEN", "principal");
-    expect(await fromRootstock("acme.crm.web", principal, { needs: ["deals.read"] })).toBe(principal);
-    // A 0.3 requireScope behind a 0.2 gateway: reason principal, local names, and detail.missing.
-    const old = Response.json({ error: { code: "E_FORBIDDEN", message: "needs deals.read", detail: { missing: ["deals.read"], permissions: ["deals.read"], reason: "principal", principal: "user" } } }, { status: 403 });
-    expect((await (await fromRootstock("acme.crm.web", old)).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
+    expect(await fromRootstock("acme.crm.web", principal)).toBe(principal);
+    // The other app's requireScope for a scope it offers no user: reason principal, with detail.missing too.
+    const notOffered = Response.json({ error: { code: "E_FORBIDDEN", message: "needs deals.read", detail: { missing: ["deals.read"], permissions: ["app:acme.crm.web:deals.read"], reason: "principal", principal: "user" } } }, { status: 403 });
+    expect(await fromRootstock("acme.crm.web", notOffered)).toBe(notOffered);
     const passthrough = needDelegation(["host:users.read"]);
     expect(await fromRootstock("acme.md.web", passthrough)).toBe(passthrough);
   });
