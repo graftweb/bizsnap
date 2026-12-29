@@ -30,4 +30,5 @@ Things to keep when you change it:
 - The front end never decides who the user is or what they may do: the backend reads `ctx.principal` and filters in SQL; the pages only show what it answers.
 - Errors the user can do something about have codes (`STOCK_SHORT`, `NO_OWNER`); the pages turn them into messages (`ApiError.code`), as Shell toasts.
 - A call that may need the user's permission (`requestRestock`) waits without a timeout: the Shell may ask the user first, then retries it. Such a route must not change anything before it asks.
+- A correction is one `batch` that expects its update to change one row: the update only matches while the stock stays at zero or above, so a short one writes nothing and answers `STOCK_SHORT`. The item page reads the item and its movements in one batch, and the search runs within a budget of rows read (`withBudget`).
 - The rules of the [backend template](../backend) and the [app-routed template](../app-routed) apply to each half.

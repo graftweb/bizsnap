@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestEnv, type TestEnv } from "@graftweb/rootstock/testing";
 import { PERMISSION_REQUIRED, permissionRequired } from "@bizsnap/server-sdk";
 import type { Env } from "../rootstock-env";
@@ -56,6 +56,19 @@ it("moves a deal once per revision", async () => {
   expect((await get("/deals/3")).deal.stage).toBe("proposal");
   // dev-user owns it: told about the move.
   expect(sent.find((s) => s.path === "/notify")).toMatchObject({ as: "app", body: { to: ["dev-user"], title: "Alice moved Fleet tracking to proposal" } });
+});
+
+it("searches customers and deals within a budget of rows read", async () => {
+  const budget = vi.spyOn(t.env.DB, "withBudget");
+  const c = await (await post("/customers", { name: "Delta Retail" })).json();
+  await post("/deals", { customerId: c.id, title: "POS upgrade", amount: 30000 });
+  expect((await get("/customers?q=Delta")).customers.map((x: any) => x.name)).toEqual(["Delta Retail"]);
+  expect((await get("/deals?q=POS")).deals.map((d: any) => d.title)).toEqual(["POS upgrade"]);
+  expect(budget).toHaveBeenCalledTimes(2);
+  expect(budget).toHaveBeenCalledWith({ rowsRead: 50_000 });
+  const { customer, deals } = await get("/customers/" + c.id);
+  expect([customer.name, deals.map((d: any) => d.title)]).toEqual(["Delta Retail", ["POS upgrade"]]);
+  expect((await t.fetch(worker, "/customers/999", { principal: alice })).status).toBe(404);
 });
 
 it("sums the pipeline per stage", async () => {

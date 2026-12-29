@@ -119,6 +119,19 @@ BizSnap 有三类权限：
 
 ## 7. 数据建模
 
+### 7.1 SQL：往返、原子性与预算（Rootstock 0.5）
+
+- **每次 SQL 调用是一次往返**：`all()`、`first()`、`run()`、`raw()`、`batch()`、`exec()` 各是一次从 Worker 到数据库所在 Durable Object 的往返。Durable Object 建在首次使用它的请求附近、不会迁移，离得远时一次往返就要几十毫秒，依次执行的调用会累加。所以一个请求要读几样东西时：
+  - 放进一个 `db.batch([...])`：一次往返，结果按顺序返回（模板的 `GET /items/:sku` 一次读出物品和它的出入库记录）；
+  - 用 `JOIN` 或 `IN (…)` 一次查出，不要每行查一次（模板的预留先用一条 `IN (…)` 查出全部物品）；
+  - 能写成一条语句的就不要先读再写，例如 `UPDATE … RETURNING` 直接返回改后的行。
+- **业务规则用批量期望保证**：`db.batch(statements, { expect: [{ index, changes?, rows? }] })` 在事务内、每条语句执行后检查它改动或返回的行数（一个数，或 `{ min, max }`）；不满足就整批回滚，抛出 `E_SQL`，`detail.failedExpectation.index` 指出是哪一条。“库存够才扣”写成 `UPDATE items SET on_hand = on_hand - ? WHERE sku = ? AND on_hand >= ?` 并期望 `changes: 1`；同一个 `ref` 只预留一次写成 `INSERT … ON CONFLICT DO NOTHING` 并期望 `changes: 1`。并发时也成立，不需要先读再写，也不需要靠 CHECK 约束失败、再匹配错误信息（见 [`templates/backend`](../../templates/backend)）。CHECK 仍可作为不变量保留。
+- **由用户输入拼成的查询加预算**：`db.withBudget({ rowsRead })` 返回同一个数据库，其中读取行数超过预算的语句以 `E_SQL_BUDGET_EXCEEDED`（400）失败，写入全部回滚。列表的搜索、报表的筛选这类查询（`LIKE '%…%'` 要读完它排除不了的每一行）用它，一个过宽的查询就会失败，而不是占住数据库。返回行的语句边读边检查；聚合、排序、写入只在结束时检查。`exec()` 不受预算限制。`@graftweb/rootstock/testing` 中预算按返回的行数计算。
+- **自己实现的 `SqlDatabase`**（例如测试替身）要补上 `withBudget`：接口在 0.5 新增了这个方法，可以简单地返回自身。
+- **看时间花在哪里**：网关在 App 路径的应答中带 `Server-Timing`：`rs-app`（App 的 Worker 到响应头）、`rs-sql`（SQL 往返耗时之和，`desc` 为次数）、`rs-kv`、`rs-blob`、`rs-queue`、`rs-gateway`（网关的全部时间）。`rootstock.fetch` 把这个头原样交给 App；管理后台「应用诊断」的「最近的请求」也显示它们。`rs-sql` 的次数随数据量增长，往往就是逐行查询。
+
+### 7.2 其他
+
 〔待定〕将覆盖：每个 App 自有数据库（Rootstock migrations）、租户隔离（多租户部署下按租户划分存储）、以 claims 过滤的行级权限、引用其他包的主数据（只存 id，读时经后端调用）、软删除与审计字段约定。
 
 ## 8. 版本与升级
