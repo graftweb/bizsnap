@@ -20,7 +20,11 @@ const id = (v: string | undefined): number => {
 
 const DEAL = "SELECT d.id, d.title, d.amount, d.stage, d.owner_id, d.owner_name, d.revision, d.updated_at, d.customer_id, c.name AS customer FROM deals d JOIN customers c ON c.id = d.customer_id";
 
-/** Platform calls after a change: logged when they fail, never answered (the change is done). */
+/**
+ * Platform calls after a change: logged when they fail, never answered (the change is done). Only calls that need
+ * no consent belong here: audit.write is trusted for every app, and notifications go out as the app itself (a
+ * consent asked for here would never reach the Shell, and the notification would be lost).
+ */
 function afterwards(ctx: RouteContext, what: string, p: Promise<unknown>): void {
   ctx.waitUntil(p.catch((e) => console.error(what + " failed:", (e as Error).message)));
 }
@@ -82,7 +86,7 @@ const api = router<Env>()
     const dealId = String(row!.id);
     afterwards(ctx, "audit", platform(env).audit({ action: "deal.create", target: { type: "deal", id: dealId, label: title }, data: { amount, owner: owner.id } }));
     if (owner.id !== me.id) {
-      afterwards(ctx, "notify", platform(env).notify({ to: [owner.id], title: me.name + " gave you a deal: " + title, path: "/crm/deals/" + dealId }));
+      afterwards(ctx, "notify", platform(env, { as: "app" }).notify({ to: [owner.id], title: me.name + " gave you a deal: " + title, path: "/crm/deals/" + dealId }));
     }
     return Response.json(row, { status: 201 });
   })
@@ -105,7 +109,7 @@ const api = router<Env>()
     afterwards(ctx, "audit", platform(env).audit({ action: "deal.move", target: { type: "deal", id: String(dealId), label: moved.title }, data: { stage } }));
     if (moved.owner_id !== ctx.principal.userId) {
       const who = claimsOf(ctx)?.name ?? ctx.principal.userId!;
-      afterwards(ctx, "notify", platform(env).notify({ to: [moved.owner_id], title: who + " moved " + moved.title + " to " + stage, path: "/crm/deals/" + dealId, level: stage === "lost" ? "warning" : "info" }));
+      afterwards(ctx, "notify", platform(env, { as: "app" }).notify({ to: [moved.owner_id], title: who + " moved " + moved.title + " to " + stage, path: "/crm/deals/" + dealId, level: stage === "lost" ? "warning" : "info" }));
     }
     return Response.json({ id: dealId, stage, revision: moved.revision });
   })

@@ -27,8 +27,10 @@
       }
     },
     "requests": {
+      "app": [
+        "app:bizsnap.platform:notify.send"
+      ],
       "delegate": [
-        "app:bizsnap.platform:notify.send",
         "app:bizsnap.platform:audit.write",
         "host:users.read"
       ]

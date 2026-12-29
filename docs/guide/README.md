@@ -81,7 +81,8 @@ BizSnap 有三类权限：
   - 已知缺少时直接返回 `needDelegation([...])`。
   - 调用其他 App 收到 Rootstock 的拒绝（`detail.permissions` 为全名、`detail.reason` 为 `consent` 或 `ceiling`，或 `detail.missing` 为对方的本地 scope 名）时，用 `fromRootstock(appId, res)` 转成全名的权限请求。
   - `E_SCOPE_NOT_GRANTED` 表示管理员的 grant 中没有这项权限，弹窗无法解决，不要转换，应记录日志并返回错误。
-  - 会重试，所以只能在**修改数据之前**要求权限，否则重试会重复修改。修改之后的通知、审计用 `ctx.waitUntil` 发送，失败只记日志。
+  - 会重试，所以只能在**修改数据之前**要求权限，否则重试会重复修改。修改之后的通知（以 App 身份，见第 4 节）和审计（`audit.write` 对每个 App 都已信任）用 `ctx.waitUntil` 发送，失败只记日志。
+  - **不要在 `ctx.waitUntil` 中做需要用户委托的调用**：那时响应已经返回，`403` 到不了 Shell，用户不会被询问，调用静默失败。
 - 不得绘制自己的授权或登录弹窗。
 
 ## 4. 平台服务：通知、审计、用户目录
@@ -90,11 +91,14 @@ BizSnap 有三类权限：
 
 | 能力 | 用法 | 所需权限 |
 |---|---|---|
-| 通知 | `platform(env).notify({ to, title, body?, path?, level?, dedupKey? })`：`to` 为用户 id（≤ 100），`path` 为 Shell 路径（如 `/crm/deals/42`）；同一 `dedupKey` 对同一收件人只发一次 | `app:bizsnap.platform:notify.send`（委托） |
+| 通知 | `platform(env).notify({ to, title, body?, path?, level?, dedupKey? })`：`to` 为用户 id（≤ 100），`path` 为 Shell 路径（如 `/crm/deals/42`）；同一 `dedupKey` 对同一收件人只发一次 | `app:bizsnap.platform:notify.send`：以 App 身份发送时在 `auth.requests.app` 申请（安装时自动授予）；代用户发送时为委托，见下文 |
 | 业务审计 | `platform(env).audit({ action, target?, data? })`：只追加；执行者、App、调用链与时间由平台根据 principal 填写 | `app:bizsnap.platform:audit.write`（委托；安装时对每个 App 预先信任，不弹窗） |
 | 用户目录 | `directory(env).search(q, { limit })`、`get(id)`、`byIds(ids)`、`orgUnits()`（经 Host） | `host:users.read`、`host:org.read`（委托） |
 
 - 默认以当前用户身份调用；定时任务、队列等没有用户的场景用 `platform(env, { as: "app" })` / `directory(env, { as: "app" })`，以 App 自身身份调用：需在 `rootstock.json` 的 `auth.requests.app` 中申请（平台的 `notify.send`、`audit.write` 安装时自动授予）。
+- 通知用哪种身份：
+  - **业务动作引发的通知**（商机分配、阶段变化、库存不足等）：用 `platform(env, { as: "app" })` 发送，在 `rootstock.json` 的 `auth.requests.app` 中申请 `app:bizsnap.platform:notify.send`。发送者是 App，所以要在标题或正文中写明执行者的姓名（`claimsOf(ctx)?.name`），例如 `张三 把商机「门店升级」分配给你`。这类通知通常在修改之后用 `ctx.waitUntil` 发送，以 App 身份调用不需要用户同意，不会因为没人能被询问而丢失。
+  - **用户主动发送的消息**（如“请求补货”按钮）：才用用户委托（默认的 `platform(env)`），在 `auth.requests.delegate` 中申请，并在 `bizsnap.json` 的 `delegated` 中写明理由。必须在路由中 `await` 同步调用（且在修改数据之前），这样 `403 BIZSNAP_PERMISSION_REQUIRED` 才能经响应回到 Shell，由 Shell 询问用户后重试。
 - 平台或 Host 的其他错误抛出 `BizSnapError`（`code`、`status`）。
 - 通知应在变更发生的后端发送；前端只订阅 `Notify` 的 `received` 事件刷新相关数据，展示由 Shell 负责。
 - 审计的 `action` 用 `<对象>.<动作>`（如 `deal.move`），`data` 不超过 8 KiB，不得包含密码、令牌等敏感值。前端 `Audit.log` 仅用于纯前端操作（如导出）。

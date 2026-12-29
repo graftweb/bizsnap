@@ -91,12 +91,6 @@
     }
   ],
   "delegated": {
-    "app:bizsnap.platform:notify.send": {
-      "reason": {
-        "zh-CN": "商机分配或阶段变化时通知负责人",
-        "en": "Tell a deal's owner when it is given to them or moves"
-      }
-    },
     "app:bizsnap.platform:audit.write": {
       "reason": {
         "zh-CN": "记录客户与商机的变更",

@@ -5,7 +5,7 @@ import { PERMISSION_REQUIRED, permissionRequired } from "@bizsnap/server-sdk";
 import type { Env } from "../rootstock-env";
 import worker from "../src/worker";
 
-let sent: { path: string; body: any }[];
+let sent: { path: string; body: any; as?: "app" }[];
 let usersAllowed: boolean;
 let t: TestEnv<Env>;
 
@@ -16,8 +16,8 @@ beforeEach(async () => {
     dir: fileURLToPath(new URL("..", import.meta.url)),
     // The platform app and the Host's directory, as stand-ins.
     apps: {
-      "bizsnap.platform": async (request) => {
-        sent.push({ path: new URL(request.url).pathname, body: await request.json() });
+      "bizsnap.platform": async (request, { as }) => {
+        sent.push({ path: new URL(request.url).pathname, body: await request.json(), as });
         return Response.json({ ids: ["1"] }, { status: 202 });
       },
     },
@@ -41,6 +41,8 @@ it("adds customers and deals, and gives a deal to someone else", async () => {
   const { deal } = await get("/deals/" + (await res.json()).id);
   expect(deal).toMatchObject({ customer: "Delta Retail", owner_id: "bob", stage: "lead", revision: 1 });
   expect(sent.map((s) => s.path)).toEqual(["/audit", "/audit", "/notify"]);
+  // Audited for Alice; the notification goes out as the app (no consent to ask for after the change), naming her.
+  expect(sent.map((s) => s.as)).toEqual([undefined, undefined, "app"]);
   expect(sent[2]!.body).toMatchObject({ to: ["bob"], title: "Alice gave you a deal: POS upgrade", path: "/crm/deals/" + deal.id });
 });
 
@@ -53,7 +55,7 @@ it("moves a deal once per revision", async () => {
   expect(await second.json()).toMatchObject({ error: { code: "STALE" } });
   expect((await get("/deals/3")).deal.stage).toBe("proposal");
   // dev-user owns it: told about the move.
-  expect(sent.find((s) => s.path === "/notify")?.body).toMatchObject({ to: ["dev-user"], title: "Alice moved Fleet tracking to proposal" });
+  expect(sent.find((s) => s.path === "/notify")).toMatchObject({ as: "app", body: { to: ["dev-user"], title: "Alice moved Fleet tracking to proposal" } });
 });
 
 it("sums the pipeline per stage", async () => {
