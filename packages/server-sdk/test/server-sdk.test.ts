@@ -72,6 +72,12 @@ describe("permissions", () => {
     const gateway = () => Response.json({ error: { code: "E_FORBIDDEN", message: "app:acme.crm.web: no scope of the target is allowed" } }, { status: 403 });
     expect((await (await fromRootstock("acme.crm.web", gateway(), { needs: ["deals.read"] })).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
     expect((await fromRootstock("acme.crm.web", gateway())).status).toBe(403);
+    // Rootstock's denials with full names: a missing consent, or the ceiling of the user's token.
+    const denied = (code: string, reason: string) => Response.json({ error: { code, message: "denied", detail: { permissions: ["app:acme.crm.web:deals.read"], appId: "acme.sales.web", userId: "u1", reason } } }, { status: 403 });
+    expect((await (await fromRootstock("acme.crm.web", denied("E_CONSENT_REQUIRED", "consent"))).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
+    expect((await (await fromRootstock("acme.crm.web", denied("E_FORBIDDEN", "ceiling"), { needs: ["other"] })).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
+    const grant = denied("E_SCOPE_NOT_GRANTED", "grant");
+    expect(await fromRootstock("acme.crm.web", grant, { needs: ["deals.read"] })).toBe(grant);
     const passthrough = needDelegation(["host:users.read"]);
     expect(await fromRootstock("acme.md.web", passthrough)).toBe(passthrough);
   });

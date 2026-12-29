@@ -23,6 +23,6 @@ const api = router<Env>().post("/deals/:id/won", { scope: "deals.write", user: t
 - `directory(env)`：Host 的用户目录（`search`、`get`、`byIds`）和组织单元（`orgUnits`）。
 - `claimsOf(ctx)`：经过校验的 `{ name, roles, locale, tz, orgUnits? }`；没有用户时返回 undefined。
 - `needDelegation(perms)`：直接返回请求授权的 403（`BIZSNAP_PERMISSION_REQUIRED`，权限用全名）。
-- `fromRootstock(appId, res, { needs? })`：把另一个 App 的 `E_FORBIDDEN`（`detail.missing` 中是本地名）转换成全名的授权请求，其余响应原样返回。用户还没有允许对方 App 的任何 scope 时，网关直接拒绝，不会说明缺哪些；这时用 `needs` 给出调用所需的 scope（对方 App 的本地名）。
+- `fromRootstock(appId, res, { needs? })`：把 Rootstock 说明了缺少哪些权限的拒绝转换成全名的授权请求：`E_CONSENT_REQUIRED` 和带 `detail.permissions`（全名）的 `E_FORBIDDEN`，以及另一个 App 自己的 `E_FORBIDDEN`（`detail.missing` 中是本地名）。目标 App 没有声明用户可以允许的 scope 时，网关只返回 `E_FORBIDDEN`，不说明缺哪些；这时用 `needs` 给出调用所需的 scope（对方 App 的本地名）。其余响应（包括需要管理员处理的 `E_SCOPE_NOT_GRANTED`）原样返回。
 
 接口说明见 [平台 App](../../platform/bizsnap-platform/README.md) 和 [Host API](../../services/host/API.md) §8。

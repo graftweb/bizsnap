@@ -56,7 +56,7 @@ BizSnap 有三类权限：
 - **后端**：缺少用户委托权限时返回 `403`，错误码 `BIZSNAP_PERMISSION_REQUIRED`，响应体列出权限全名（如 `app:bizsnap.platform:notify.send`）。Shell 的 `rootstock.fetch` 代理看到它后弹窗询问用户，同意后重试一次。因此前端对可能触发询问的调用应不设超时（`backend(app, { timeoutMs: 0 })`）。
   - 平台 App 与 Host 在缺少权限时自己返回该响应；`@bizsnap/server-sdk` 的调用会抛出 `PermissionRequiredError`，路由返回它的 `toResponse()` 即可原样透传。
   - 已知缺少时直接返回 `needDelegation([...])`。
-  - 调用其他 App 收到 Rootstock 的 `E_FORBIDDEN`（`detail.missing` 为对方的本地 scope 名）时，用 `fromRootstock(appId, res)` 转成全名的权限请求。
+  - 调用其他 App 收到 Rootstock 的 `E_CONSENT_REQUIRED` 或 `E_FORBIDDEN`（`detail.permissions` 为全名，或 `detail.missing` 为对方的本地 scope 名）时，用 `fromRootstock(appId, res)` 转成全名的权限请求。
   - `E_SCOPE_NOT_GRANTED` 表示管理员的 grant 中没有这项权限，弹窗无法解决，不要转换，应记录日志并返回错误。
   - 会重试，所以只能在**修改数据之前**要求权限，否则重试会重复修改。修改之后的通知、审计用 `ctx.waitUntil` 发送，失败只记日志。
 - 不得绘制自己的授权或登录弹窗。
