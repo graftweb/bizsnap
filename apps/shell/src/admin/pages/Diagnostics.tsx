@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { platformTiming, type TimingStore } from "../../graft/timing";
 import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@bizsnap/ui/components";
 import { useShell } from "../../shell/context";
 import { useAdminApi } from "../context";
@@ -62,11 +63,66 @@ function logLine(e: LogEntry): string {
   return `${e.level ? e.level + ": " : ""}${e.message ?? ""}`;
 }
 
+const ms = (n: number | undefined) => (n === undefined ? "—" : String(Math.round(n)));
+
+/** The app's backend calls from this browser, and where their time went (the gateway's Server-Timing). */
+function RecentCalls({ timing, app, locale }: { timing: TimingStore; app: string; locale: string }) {
+  const t = useAdminT();
+  useSyncExternalStore(timing.subscribe, timing.version, timing.version);
+  const calls = timing.of(app);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("diag.timing")}</CardTitle>
+        <p className="text-sm text-muted-foreground">{t("diag.timingHint")}</p>
+      </CardHeader>
+      <CardContent>
+        {calls.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("diag.noTiming")}</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("diag.request")}</TableHead>
+                <TableHead className="text-right">{t("diag.gateway")}</TableHead>
+                <TableHead className="text-right">{t("diag.appMs")}</TableHead>
+                <TableHead className="text-right">{t("diag.platform")}</TableHead>
+                <TableHead>{t("diag.calls")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {calls.map((c, n) => {
+                const p = platformTiming(c.entries);
+                return (
+                  <TableRow key={c.at + ":" + n}>
+                    <TableCell className="font-mono text-xs">
+                      <span className="text-muted-foreground">{new Date(c.at).toLocaleTimeString(locale)}</span> {c.method} {c.path} → <span className={c.status >= 500 ? "text-destructive" : undefined}>{c.status}</span>
+                      {c.caller !== c.target ? <span className="text-muted-foreground"> ({c.caller})</span> : null}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{ms(p.gateway)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{ms(p.app)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{ms(p.platform)}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {Object.entries(p.calls)
+                        .map(([kind, x]) => `${kind} ${ms(x.dur)} ms × ${x.count}`)
+                        .join(" · ") || "—"}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /** An installed app's backend as Rootstock sees it: deployments, usage, the last day's numbers and its log. */
 export function DiagnosticsPage() {
   const api = useAdminApi();
   const t = useAdminT();
-  const { index, locale, appName } = useShell();
+  const { index, locale, appName, timing } = useShell();
   const apps = useMemo(() => ["bizsnap.platform", ...[...index.apps.values()].filter((a) => a.hasBackend).map((a) => a.appId)], [index]);
   const [app, setApp] = useState("");
   const [tick, setTick] = useState(0);
@@ -176,6 +232,7 @@ export function DiagnosticsPage() {
               )}
             </CardContent>
           </Card>
+          <RecentCalls timing={timing} app={app} locale={locale} />
           <Card>
             <CardHeader>
               <CardTitle>{t("diag.logs")}</CardTitle>

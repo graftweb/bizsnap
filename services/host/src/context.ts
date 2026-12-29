@@ -26,6 +26,8 @@ export interface Vars {
   auth: Preloaded;
   /** A call of the host API: the app, the user and the host scopes, from a verified Rootstock token. */
   hostCall: HostCall;
+  /** Server-Timing of the Rootstock answers this request relayed, put after the host's own entry. */
+  upstreamTiming: string[];
 }
 
 export type AppEnv = { Bindings: Env; Variables: Vars };

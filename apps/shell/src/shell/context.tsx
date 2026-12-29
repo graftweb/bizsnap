@@ -5,6 +5,7 @@ import type { Prefs, Session, ShellApi } from "../api/types";
 import type { CatalogIndex } from "../catalog";
 import type { WidgetFrame } from "../graft/contracts";
 import type { PermissionBroker } from "../graft/permissions";
+import type { TimingStore } from "../graft/timing";
 import type { Translate, UiLocale } from "../i18n";
 import type { DialogQueue } from "./dialogs";
 import type { NotificationStore } from "./notifications";
@@ -55,6 +56,8 @@ export interface ShellContextValue {
   status: AppStatusStore;
   widgets: Map<string, WidgetFrame>;
   notifications: NotificationStore;
+  /** Server-Timing of the apps' backend calls from this browser. */
+  timing: TimingStore;
   /** The display name of an app: its package's name. */
   appName(appId: string): string;
   /** Saves the user's profile (PATCH /api/me) and updates the session with it. */

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TokenResponse } from "../src/api/types";
 import { backendUrl, exposeBackendProxy, FETCH_METHOD, shellBackend, TokenCache, type FetchRequest, type FetchResponse } from "../src/graft/backend";
+import { TimingStore } from "../src/graft/timing";
 
 const token = (n: number, expires_in = 120): TokenResponse => ({ access_token: "t" + n, expires_in, scope: "", gateway: "https://rs.example/acme" });
 
@@ -76,10 +77,11 @@ function setup(responses: ((url: string, init: RequestInit) => Response)[], answ
     return responses[calls.length - 1]!(url, init);
   });
   const request = vi.fn(async () => answer);
-  exposeBackendProxy(host as never, { tokens, request, fetch: doFetch as never });
+  const timing = new TimingStore();
+  exposeBackendProxy(host as never, { tokens, request, timing, fetch: doFetch as never });
   const ctx = (appId = "a.web") => ({ caller: { kind: "app", appId, instanceId: "i1" }, callerVersion: "1.2.0", signal: new AbortController().signal, deadline: Infinity });
   const call = (req: FetchRequest, c: unknown = ctx()) => impl!(c, req);
-  return { call, calls, request, source, ctx };
+  return { call, calls, request, source, ctx, timing };
 }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -161,6 +163,18 @@ describe("rootstock.fetch", () => {
     const { call, request } = setup([() => json(403, { error: { code: "E_FORBIDDEN", message: "no" } })]);
     expect((await call({ path: "/x" })).status).toBe(403);
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("passes Server-Timing on to the app, and keeps the platform's entries of each answer", async () => {
+    const st = "db;dur=1, rs-app;dur=4, rs-sql;dur=3;desc=2, rs-gateway;dur=7";
+    const { call, timing } = setup([() => new Response("{}", { headers: { "content-type": "application/json", "server-timing": st } }), () => json(200, {})]);
+    const r = await call({ target: "b.web", path: "/orders?q=secret" });
+    expect(new Headers(r.headers).get("server-timing")).toBe(st);
+    await call({ path: "/plain" });
+    expect(timing.of("a.web")).toEqual([]);
+    expect(timing.of("b.web")).toEqual([
+      { at: expect.any(Number), caller: "a.web", target: "b.web", method: "GET", path: "/orders", status: 200, entries: [{ name: "db", dur: 1 }, { name: "rs-app", dur: 4 }, { name: "rs-sql", dur: 3, desc: "2" }, { name: "rs-gateway", dur: 7 }] },
+    ]);
   });
 
   it("buffers stream bodies so that they can be sent again", async () => {

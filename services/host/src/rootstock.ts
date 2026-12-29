@@ -4,6 +4,7 @@
  */
 import { createAdminClient, createOperatorClient, createTokenClient, importSigningKey, RootstockApiError, signAdminJwt, type AdminClient, type SigningKey, type TokenClient } from "@graftweb/rootstock-host";
 import type { HostScopes } from "@graftweb/rootstock-protocol";
+import type { Ctx } from "./context.js";
 import type { Env } from "./env.js";
 import { HttpError } from "./errors.js";
 import { HOST_API } from "./host-api-doc.js";
@@ -113,10 +114,15 @@ export async function call<T>(p: Promise<T>): Promise<T> {
  * Calls an app's backend through the gateway as the host (an admin JWT: principal "host", every scope), for what
  * only the host may do there, such as reading the platform app's business audit.
  */
-export async function asHost(env: Env, t: TenantRow, appId: string, path: string, init: RequestInit = {}): Promise<Response> {
+export async function asHost(c: Ctx, appId: string, path: string, init: RequestInit = {}): Promise<Response> {
+  const env = c.env;
+  const t = c.get("tenant");
   const e = entry(env, t);
   const jwt = await signAdminJwt(await e.key, { tenantId: t.id, url: env.ROOTSTOCK_URL });
   const headers = new Headers(init.headers);
   headers.set("authorization", "Bearer " + jwt);
-  return fetcherOf(env)(`${gatewayOf(env, t.id)}/${appId}${path}`, { ...init, headers });
+  const res = await fetcherOf(env)(`${gatewayOf(env, t.id)}/${appId}${path}`, { ...init, headers });
+  const timing = res.headers.get("server-timing");
+  if (timing) c.set("upstreamTiming", [...(c.get("upstreamTiming") ?? []), timing]);
+  return res;
 }

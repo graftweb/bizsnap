@@ -241,7 +241,7 @@ npm run backup -- --env prod --download   # 另外下载全部 R2 对象并核�
 - 业务数据都在 Rootstock 中，按 Rootstock 的运维文档备份。
 - 日志：`npx wrangler tail <Worker 名>`。未处理的异常会带上 requestId 打印，与错误响应中的 `requestId` 对应。
 - 安全机制与建议的 Cloudflare 规则见 [SECURITY.md](SECURITY.md)。
-- 延迟：每个响应带 `Server-Timing: app;dur=<ms>`，即请求在 Worker 中花的时间（含 D1 和 Rootstock），与网络时间分开。`BENCH_PASSWORD=… npm run bench -- --url https://<租户>.<BASE_DOMAIN> --login <管理员>` 对 Shell 启动时的几个请求（会话、目录、令牌）各测若干次，给出中位数、p90 和 Worker 内的时间；header 模式的部署加 `--tenant <id>`。D1 只在主库所在地区执行查询，Worker 离它越远，每次往返越慢。所以带会话 cookie 的请求在一次往返中读出租户、会话、用户和角色，目录和令牌的查询也各合并成一次。D1 位置离用户较远时，正式部署缺省开启的 Smart Placement（配置项 `placement`）会把 Worker 移到离 D1 和 Rootstock 更近的地方；它需要一定流量和时间才生效，响应头 `cf-placement` 显示是否已移动（`remote-…`）。也可以考虑 D1 的读副本。
+- 延迟：每个响应带 `Server-Timing: app;dur=<ms>`，即请求在 Worker 中花的时间（含 D1 和 Rootstock），与网络时间分开；代理到 Rootstock App 路径的响应在其后追加 Rootstock 的 `rs-app`、`rs-sql` 等条目与 `rs-gateway`（`rs-gateway` − `rs-app` 是 Rootstock 平台自身的时间）。App 后端的耗时拆分也显示在管理后台「应用诊断」的「最近的请求」中。`BENCH_PASSWORD=… npm run bench -- --url https://<租户>.<BASE_DOMAIN> --login <管理员>` 对 Shell 启动时的几个请求（会话、目录、令牌）各测若干次，给出中位数、p90 和 Worker 内的时间；header 模式的部署加 `--tenant <id>`。D1 只在主库所在地区执行查询，Worker 离它越远，每次往返越慢。所以带会话 cookie 的请求在一次往返中读出租户、会话、用户和角色，目录和令牌的查询也各合并成一次。D1 位置离用户较远时，正式部署缺省开启的 Smart Placement（配置项 `placement`）会把 Worker 移到离 D1 和 Rootstock 更近的地方；它需要一定流量和时间才生效，响应头 `cf-placement` 显示是否已移动（`remote-…`）。也可以考虑 D1 的读副本。
 
 ## 10. 正式环境：bizsnap.top
 
