@@ -11,9 +11,15 @@ The front ends are Vite + TypeScript + Tailwind CSS 4 + [`@bizsnap/ui`](../packa
 
 ## Start an app
 
-Copy a template, then change the ids: the package id in `bizsnap.json` (`example.orders`), the app id in `public/graft.json`, `bizsnap.json` `apps` / `routes` / `widgets` and the `out` path in `vite.config.ts` (`example.orders.web`; an app id starts with its package id), and the package name. With a backend, the app id is also in `rootstock.json`, `rootstock-env.d.ts` and the `.rootstock` path (`package.json` `build` or `vite.config.ts`). Outside this repository, replace the `0.0.0` versions of the `@bizsnap/*` dependencies with the published ones.
+```sh
+npx bizsnap new                                       # the templates
+npx bizsnap new app-routed my-orders --id acme.orders # copy one and replace its ids
+```
+
+`bizsnap new` copies the template without its build output and replaces the example ids everywhere: the package id (`example.orders` → `acme.orders`) and with it every app id (`example.orders.web` → `acme.orders.web`, in `bizsnap.json`, `public/graft.json`, `vite.config.ts`, `rootstock.json` …), the Shell path (`--route`, default `/` and the id's last part), the npm name (the directory's) and the display name (`--name`). The `@bizsnap/*` dependencies get the CLI's version.
 
 ```sh
+cd my-orders
 npm install
 npm run dev      # open /__graft/dev: the app in Graft's simulated host, with stand-ins for the Shell
 npm test         # with a backend: its unit tests

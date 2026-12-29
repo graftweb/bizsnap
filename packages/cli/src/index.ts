@@ -2,6 +2,8 @@ import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { checkPackage, pack, type BizSnapManifest, type CheckResult, type ManifestIssue, type PackageFiles } from "@bizsnap/manifest";
 
+export * from "./new.js";
+
 /** Directories of a package source whose files are all included. */
 const INCLUDED_DIRS = ["assets"];
 

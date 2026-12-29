@@ -12,3 +12,4 @@ playwright-report/
 *.graft
 *.rootstock
 .dev/
+packages/cli/templates/
