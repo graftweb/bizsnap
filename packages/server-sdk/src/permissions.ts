@@ -1,4 +1,4 @@
-import { permissionRequired, requiredPermissions, PERMISSION_REQUIRED } from "@bizsnap/sdk";
+import { deniedPermissions, permissionRequired, requiredPermissions, PERMISSION_REQUIRED } from "@bizsnap/sdk";
 
 export { PERMISSION_REQUIRED, permissionRequired, requiredPermissions };
 
@@ -46,10 +46,10 @@ export async function fromRootstock(appId: string, res: Response, options: { nee
     return res;
   }
   if (requiredPermissions(body)) return res;
-  const e = (body as { error?: { code?: unknown; detail?: { missing?: unknown; permissions?: unknown } } }).error;
-  if (e?.code !== "E_FORBIDDEN" && e?.code !== "E_CONSENT_REQUIRED") return res;
-  if (isNames(e.detail?.permissions)) return needDelegation(e.detail.permissions);
-  if (e.code !== "E_FORBIDDEN") return res;
+  const named = deniedPermissions(body);
+  if (named) return needDelegation(named);
+  const e = (body as { error?: { code?: unknown; detail?: { missing?: unknown } } }).error;
+  if (e?.code !== "E_FORBIDDEN") return res;
   if (isNames(e.detail?.missing)) return needDelegation(e.detail.missing.map((m) => `app:${appId}:${m}`));
   if (options.needs?.length) return needDelegation(options.needs.map((m) => `app:${appId}:${m}`));
   return res;

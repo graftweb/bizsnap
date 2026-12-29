@@ -146,6 +146,17 @@ describe("rootstock.fetch", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("asks for the permissions a Rootstock refusal names, and sends the request again once allowed", async () => {
+    const denied = { error: { code: "E_CONSENT_REQUIRED", message: "no", detail: { permissions: ["app:b.web:orders.read"], appId: "a.web", reason: "consent" } } };
+    const { call, request } = setup([() => json(403, denied), () => json(200, { ok: 1 })], { granted: ["app:b.web:orders.read"], denied: [] });
+    expect((await call({ target: "b.web", path: "/orders" })).status).toBe(200);
+    expect(request).toHaveBeenCalledWith("a.web", ["app:b.web:orders.read"]);
+    const grant = { error: { code: "E_SCOPE_NOT_GRANTED", message: "no", detail: { permissions: ["app:b.web:orders.read"], reason: "grant" } } };
+    const other = setup([() => json(403, grant)]);
+    expect((await other.call({ target: "b.web", path: "/orders" })).status).toBe(403);
+    expect(other.request).not.toHaveBeenCalled();
+  });
+
   it("passes other 403s on without asking", async () => {
     const { call, request } = setup([() => json(403, { error: { code: "E_FORBIDDEN", message: "no" } })]);
     expect((await call({ path: "/x" })).status).toBe(403);

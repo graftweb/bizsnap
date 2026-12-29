@@ -2,11 +2,12 @@
  * Apps reach their Rootstock backends through the Shell: the host method rootstock.fetch, with the wire format of
  * @graftweb/rootstock-graft, so an app calls it with backend(app).fetch from @graftweb/rootstock-graft/app. The
  * calling app is Graft's ctx.caller; the host backend signs it into the token as azp. On top of what
- * rootstock-graft's own proxy does, a 403 BIZSNAP_PERMISSION_REQUIRED goes through the permission broker and the
- * request is sent again once when the user allowed something.
+ * rootstock-graft's own proxy does, a 403 that names permissions the user may allow (BIZSNAP_PERMISSION_REQUIRED from
+ * a backend, Rootstock's E_CONSENT_REQUIRED or E_FORBIDDEN with detail.permissions from the gateway) goes through the
+ * permission broker, and the request is sent again once when the user allowed something.
  */
 import { APP_ID_PATTERN } from "@bizsnap/manifest";
-import { requiredPermissions, type PermissionResult } from "@bizsnap/sdk";
+import { deniedPermissions, requiredPermissions, type PermissionResult } from "@bizsnap/sdk";
 import type { GraftHost } from "@graftweb/host";
 import { GraftError, type CallContext } from "@graftweb/protocol";
 import type { TokenResponse } from "../api/types";
@@ -195,7 +196,8 @@ export function exposeBackendProxy(host: Pick<GraftHost, "expose">, o: BackendPr
     if (res.status === 403) {
       const text = await errorText(res);
       if (text === undefined) return wire(res, method);
-      const wanted = requiredPermissions(safeJson(text));
+      const body = safeJson(text);
+      const wanted = requiredPermissions(body) ?? deniedPermissions(body);
       if (wanted && wanted.length > 0) {
         const r = await Promise.resolve()
           .then(() => o.request(azp, wanted))
