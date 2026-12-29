@@ -29,8 +29,8 @@ describe("operator", () => {
     expect(Object.keys(h.rootstock.last("/v1/host-scopes")!.body as object)).toEqual(["users.read", "org.read", "push"]);
   });
 
-  it("can make the first administrator change the password", async () => {
-    const r = await h.request("/api/operator/tenants", { body: { id: "beta", name: "Beta", admin: { login: "root", name: "Root", password: PASSWORD, mustChangePassword: true } }, headers: { authorization: "Bearer operator-key" }, origin: null });
+  it("makes the first administrator change the operator's password, unless told otherwise", async () => {
+    const r = await h.request("/api/operator/tenants", { body: { id: "beta", name: "Beta", admin: { login: "root", name: "Root", password: PASSWORD } }, headers: { authorization: "Bearer operator-key" }, origin: null });
     expect(r.status).toBe(201);
     const s = await h.request("/api/auth/login", { body: { login: "root", password: PASSWORD }, headers: { "x-bizsnap-tenant": "beta" } });
     expect(s.json.mustChangePassword).toBe(true);

@@ -22,7 +22,7 @@ const ROOTSTOCK = `http://localhost:${PORTS.rootstock}`;
 const HOST = `http://localhost:${PORTS.host}`;
 const SHELL = `http://localhost:${PORTS.shell}`;
 const TENANT = process.env.BIZSNAP_TENANT ?? "dev";
-const ADMIN = { login: "admin", name: "Admin", password: "bizsnap-admin" };
+const ADMIN = { login: "admin", name: "Admin", password: "bizsnap-admin", mustChangePassword: false };
 
 if (args.has("--reset")) rmSync(dev, { recursive: true, force: true });
 mkdirSync(dev, { recursive: true });

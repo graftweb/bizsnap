@@ -73,7 +73,7 @@ export function createHarness(options: AppOptions = {}) {
   }
 
   async function createTenant(id = "acme", password = "correct horse battery") {
-    return request("/api/operator/tenants", { body: { id, name: "Acme", admin: { login: "root", name: "Root", password } }, headers: { authorization: "Bearer operator-key" }, origin: null });
+    return request("/api/operator/tenants", { body: { id, name: "Acme", admin: { login: "root", name: "Root", password, mustChangePassword: false } }, headers: { authorization: "Bearer operator-key" }, origin: null });
   }
 
   async function login(loginName: string, password: string) {

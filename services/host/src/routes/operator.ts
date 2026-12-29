@@ -64,7 +64,8 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     const email = optStr(a, "email", { max: 254 });
     const password = str(a, "password", { min: MIN_PASSWORD, max: 1024 });
     if (a.mustChangePassword !== undefined && typeof a.mustChangePassword !== "boolean") throw new HttpError(400, "E_INVALID", "admin.mustChangePassword must be a boolean");
-    const mustChange = a.mustChangePassword === true ? 1 : 0;
+    // The operator's initial password is like one an administrator sets for a new user: changed at first sign-in.
+    const mustChange = a.mustChangePassword === false ? 0 : 1;
     if (await first(c.env.DB, "SELECT 1 FROM tenants WHERE id = ?", id)) throw conflict("the tenant exists");
 
     const { publicJwk, privateJwk } = await generateSigningKey("EdDSA");
