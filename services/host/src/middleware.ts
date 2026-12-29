@@ -17,7 +17,8 @@ export const tenant: MiddlewareHandler<AppEnv> = async (c, next) => {
 export const csrf: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!SAFE.has(c.req.method)) {
     const origin = c.req.header("origin");
-    if (!origin || origin !== new URL(c.req.url).origin) throw new HttpError(403, "E_CSRF", "the request must come from the Shell's origin");
+    const allowed = [new URL(c.req.url).origin, ...(c.env.SHELL_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean)];
+    if (!origin || !allowed.includes(origin)) throw new HttpError(403, "E_CSRF", "the request must come from the Shell's origin");
     const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     const body = c.req.header("content-length") !== "0" && c.req.raw.body !== null;
     if (body && type !== "application/json" && type !== "application/octet-stream") throw new HttpError(403, "E_CSRF", "the request body must be application/json");

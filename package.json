@@ -17,7 +17,8 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:full": "node scripts/dev.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

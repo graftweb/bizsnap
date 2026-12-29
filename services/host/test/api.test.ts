@@ -58,6 +58,12 @@ describe("sessions", () => {
     expect(r.json.error.code).toBe("E_CSRF");
   });
 
+  it("accepts writes from the Shell's other origins", async () => {
+    h.env.SHELL_ORIGINS = "http://localhost:5180";
+    expect((await h.request("/api/me", { method: "PATCH", body: { name: "Root" }, cookie: root, origin: "http://localhost:5180" })).status).toBe(200);
+    expect((await h.request("/api/me", { method: "PATCH", body: { name: "Root" }, cookie: root, origin: "http://localhost:5181" })).status).toBe(403);
+  });
+
   it("makes new users change their password first", async () => {
     const created = await h.request("/api/admin/users", { body: { login: "bob", name: "Bob", password: "temporary-pass-1" }, cookie: root });
     expect(created.status).toBe(201);
