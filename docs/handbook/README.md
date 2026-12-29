@@ -590,6 +590,8 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 
 详见《[集成指南](../guide)》：`ctx.principal` 与 claims；用 `@bizsnap/server-sdk` 发通知、写审计、查用户目录；后端发现缺少用户委托权限时返回 `403 BIZSNAP_PERMISSION_REQUIRED`，前端 SDK 据此发起 `perm.request` 并重试一次。
 
+数据访问（集成指南 §7.1）：每次 SQL 调用是一次到数据库的往返，一个请求的读取放进一个 `batch()`，不逐行查询；并发下必须成立的规则用 `batch(…, { expect })`；由用户输入拼成的列表、搜索查询用 `withBudget({ rowsRead })`。
+
 ### 10.5 小部件
 
 #### 10.5.1 尺寸
@@ -633,6 +635,7 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 | 长任务 | 无 > 200 ms 的主线程任务 | 同左 | Graft watchdog 诊断 |
 | 内存（稳定状态） | ≤ 150 MB | ≤ 60 MB | Chrome 任务管理器〔人工〕 |
 | 轮询 | 间隔 ≥ 30 s（小部件 ≥ 60 s） | 同左 | 代码审查 |
+| 后端 SQL 往返（每个请求） | 固定次数，不随数据行数增长 | 同左 | 应答的 `Server-Timing` `rs-sql` 的次数；管理后台「应用诊断」 |
 
 超出预算需在 PR 中说明理由；DataTable 超过 500 行必须虚拟滚动或分页。
 
@@ -719,6 +722,7 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 
 ### 12.5 变更日志
 
+- v0.1.4：Rootstock 0.5：后端数据访问（§10.4：批量读、批量期望、查询预算）；性能预算增加每个请求的 SQL 往返次数（§10.6，看 `Server-Timing`）。
 - v0.1.3：Graft 0.5：首帧主题（§4.3，`data-graft-theme`）、`context.user` 与 `context.timeZone`（§10.3）、`Perm.request` 与 `Ui.confirm` 不会超时。
 - v0.1.2：补充界面截图（`images/`：`npm run dev:full` 中安装 `examples/crm` 与 `examples/sales-report` 后截取，1280×800 与 390×844）。
 - v0.1.1：焦点环不透明（≥ 3:1）并用 2px；语义色 subtle 背景改在 oklab 中混合（oklch 会让绿色在白底上偏红）；窄视口控件高 40px、卡片内边距 16px；对话框标题与卡片标题 18/600；Button sm 32 / lg 40；窄视口对话框为底部 Sheet；组件自带文字随 locale。

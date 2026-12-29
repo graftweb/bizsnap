@@ -1,4 +1,5 @@
--- on_hand can never go below zero: an update that would breaks the CHECK, which fails its whole batch.
+-- on_hand never goes below zero: the routes change it only with an update that matches while it stays at zero or
+-- above, in a batch that expects the update to change one row. The CHECK keeps it so for any other write.
 CREATE TABLE items (
   sku TEXT PRIMARY KEY,
   name TEXT NOT NULL,

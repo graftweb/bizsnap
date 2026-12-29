@@ -18,6 +18,12 @@ const id = (v: string | undefined): number => {
   return n;
 };
 
+/**
+ * Rows a search may read. A query built from what the user typed (LIKE '%…%' reads every row it cannot rule out)
+ * fails past it with E_SQL_BUDGET_EXCEEDED, instead of holding up the database.
+ */
+const SEARCH_BUDGET = { rowsRead: 50_000 };
+
 const DEAL = "SELECT d.id, d.title, d.amount, d.stage, d.owner_id, d.owner_name, d.revision, d.updated_at, d.customer_id, c.name AS customer FROM deals d JOIN customers c ON c.id = d.customer_id";
 
 /**
@@ -32,7 +38,8 @@ function afterwards(ctx: RouteContext, what: string, p: Promise<unknown>): void 
 const api = router<Env>()
   .get("/customers", { scope: "crm.read" }, async (request, env) => {
     const q = new URL(request.url).searchParams.get("q")?.trim();
-    const { results } = await env.DB.prepare(
+    const db = q ? env.DB.withBudget(SEARCH_BUDGET) : env.DB;
+    const { results } = await db.prepare(
       "SELECT c.id, c.name, c.city, count(d.id) AS deals, coalesce(sum(CASE WHEN d.stage NOT IN ('won', 'lost') THEN d.amount END), 0) AS open_amount FROM customers c LEFT JOIN deals d ON d.customer_id = c.id" +
         (q ? " WHERE c.name LIKE ?" : "") +
         " GROUP BY c.id ORDER BY c.name LIMIT 200",
@@ -41,11 +48,15 @@ const api = router<Env>()
       .all();
     return Response.json({ customers: results });
   })
+  // Every SQL call is a round trip to the database: the customer and their deals are read in one batch.
   .get("/customers/:id", { scope: "crm.read" }, async (_request, env, ctx) => {
-    const customer = await env.DB.prepare("SELECT id, name, city, created_at FROM customers WHERE id = ?").bind(id(ctx.params.id)).first();
-    if (!customer) throw new RootstockError("E_NOT_FOUND", "no customer " + ctx.params.id);
-    const { results } = await env.DB.prepare(DEAL + " WHERE d.customer_id = ? ORDER BY d.id DESC").bind(customer.id).all();
-    return Response.json({ customer, deals: results });
+    const customerId = id(ctx.params.id);
+    const [customer, deals] = await env.DB.batch([
+      env.DB.prepare("SELECT id, name, city, created_at FROM customers WHERE id = ?").bind(customerId),
+      env.DB.prepare(DEAL + " WHERE d.customer_id = ? ORDER BY d.id DESC").bind(customerId),
+    ]);
+    if (!customer!.results[0]) throw new RootstockError("E_NOT_FOUND", "no customer " + ctx.params.id);
+    return Response.json({ customer: customer!.results[0], deals: deals!.results });
   })
   .post("/customers", { scope: "crm.write", user: true }, async (request, env, ctx) => {
     const body = (await request.json()) as { name?: unknown; city?: unknown };
@@ -61,7 +72,8 @@ const api = router<Env>()
     const q = params.get("q")?.trim();
     if (stage && !STAGES.includes(stage as Stage)) throw invalid("unknown stage " + stage);
     const where = [stage ? "d.stage = ?" : "", q ? "(d.title LIKE ? OR c.name LIKE ?)" : ""].filter(Boolean);
-    const { results } = await env.DB.prepare(DEAL + (where.length ? " WHERE " + where.join(" AND ") : "") + " ORDER BY d.updated_at DESC LIMIT 500")
+    const db = q ? env.DB.withBudget(SEARCH_BUDGET) : env.DB;
+    const { results } = await db.prepare(DEAL + (where.length ? " WHERE " + where.join(" AND ") : "") + " ORDER BY d.updated_at DESC LIMIT 500")
       .bind(...(stage ? [stage] : []), ...(q ? ["%" + q + "%", "%" + q + "%"] : []))
       .all();
     return Response.json({ deals: results });

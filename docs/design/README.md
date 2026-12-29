@@ -1,7 +1,7 @@
 # BizSnap 设计
 
 > 状态：设计 v1（已确认，开发中）。
-> 依据：graft `main` 4bef8fc（npm 0.4.0）、rootstock `main` d9805bd（0.2.0 之后）、graft-examples、graftrun；npm 上 react-router 8.5.5 等的实时版本。结论都对照过代码，前端模板的关键结论还做了本地构建实验。§12、§13 的状态按 Graft 0.5.1、Rootstock 0.3.0 更新。
+> 依据：graft `main` 4bef8fc（npm 0.4.0）、rootstock `main` d9805bd（0.2.0 之后）、graft-examples、graftrun；npm 上 react-router 8.5.5 等的实时版本。结论都对照过代码，前端模板的关键结论还做了本地构建实验。§12、§13 的状态按 Graft 0.5.1、Rootstock 0.5.0 更新。
 
 ---
 
@@ -350,7 +350,7 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 |---|---|
 | `bizsnap-app-routed` | RR8 **Data mode**（`createBrowserRouter` 加 `lazy`），不设 basename；`graft.json` 中 `routing.bindable: true`、`routes.exclude: ["/assets/**"]`；`GraftProvider → BizSnapProvider → RouterProvider`；含 PageHeader、列表、详情、表单的示例页面 |
 | `bizsnap-app-single` | 无路由（`useState` 切换视图，从 `context.params` 读配置），适合小部件、工具面板、单屏表单；**仍然保留 `bindable: true`**（isolated 挂载需要） |
-| `bizsnap-backend` | Rootstock App：`rootstock.json`（scopes、delegate 申请、SQL 迁移）、`router()`、claims 校验、调用平台 App 的通知和审计示例、`needDelegation`、用 `batch()` 加条件更新实现库存扣减的示例（R9）、用 `@graftweb/rootstock/testing` 写的单元测试 |
+| `bizsnap-backend` | Rootstock App：`rootstock.json`（scopes、delegate 申请、SQL 迁移）、`router()`、claims 校验、调用平台 App 的通知和审计示例、`needDelegation`、用 `batch(…, { expect })` 加条件更新实现库存扣减的示例（R9）、带用户输入的查询用 `withBudget`、用 `@graftweb/rootstock/testing` 写的单元测试 |
 | `bizsnap-fullstack` | 上面三者组合，带 `bizsnap.json`、`bizsnap pack`，一个命令生成 `.bizsnap` |
 | 开发环境 | `graft.dev.ts` 模拟 `bizsnap.*` Host 方法（`@bizsnap/sdk/dev`），可以切换亮暗主题；`rootstock dev` 在本地运行后端加一个模拟的平台 App |
 
@@ -396,7 +396,7 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 | 9 | 主题在 connect 之前拿不到 | 首帧闪烁 | iframe 的 `color-scheme` + 骨架屏 | G5（Graft 0.5.0 已解决） |
 | 10 | 浮层、Toast、快捷键跨不出 iframe | 体验割裂 | Host 方法提供 ui.* 和 shortcut 转发；手册写明规则 | G8 |
 | 11 | RR Framework mode 与 vite-plugin 不兼容 | 模板选型 | 用 Data mode（已实测通过） | G7 |
-| 12 | ERP 数据层：没有共享 SQL，也没有交互式事务 | 跨模块报表、库存记账 | 每个领域一个库 + 主数据服务 + 队列 saga；用条件更新或触发器实现原子性 | R8、R9 |
+| 12 | ERP 数据层：没有共享 SQL，也没有交互式事务 | 跨模块报表、库存记账 | 每个领域一个库 + 主数据服务 + 队列 saga；用条件更新加批量期望（Rootstock 0.5.0）实现原子性 | R8、R9 |
 | 13 | 没有实时推送 | 通知要即时到达 | Host 后端提供 SSE，Shell 再转成 Graft 事件 | R11 |
 | 14 | 浏览器阻止第三方存储（Firefox 拦截全部 Cookie、Safari ITP） | 部分用户打不开 App | 启动时 `host.checkRuntime()` 给出引导；对官方可信 App 可以在新标签打开（`tabMode` 白名单） | 运行域上 PSL |
 | 15 | 两个框架都在 0.x | 小版本也可能破坏兼容 | 锁定版本，升级前读 release notes，e2e 覆盖 | 推动 1.0 |
@@ -435,18 +435,18 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 | R1 | P0 | 在线委托 consent 不由平台强制（`server/src/auth/auth.ts`）→ `requireConsentForDelegation`，或按权限设置 consent 模式 | 0.3.0 已解决（`requireConsentForDelegation`） |
 | R2 | P1 | 没有标准的“需要授权”信号，`missing` 是本地名 → 定义 `E_CONSENT_REQUIRED`，用全名，并在 `env.RS.app/host` 中透传 | 0.3.0 已解决（`detail.permissions`、`detail.reason`，`E_CONSENT_REQUIRED`） |
 | R3 | P1 | `rootstockProxy` 只在 401 时重试，缓存只能整体清空 → 增加 `onDenied` / `onResponse` 钩子和 `invalidate({azp,target})` | 0.3.0 已解决（`onDenied`、`invalidate`；Shell 用自己的代理，同样处理） |
-| R4 | P1 | 撤销只能针对整个用户 → `revoke` 支持按 App 撤销 | 未解决 |
-| R5 | P1 | 离线 ceiling 不随角色变化 → 写进文档；可选：回调 Host 获取当前 ceiling | 未解决 |
+| R4 | P1 | 撤销只能针对整个用户 → `revoke` 支持按 App 撤销 | 0.4.0 已解决（`revoke { apps }`） |
+| R5 | P1 | 离线 ceiling 不随角色变化 → 写进文档；可选：回调 Host 获取当前 ceiling | 0.4.0 已解决（`ceiling-changed`） |
 | R6 | P1 | auth-requests 只针对活动部署 → 支持按包 digest 查询；部署时可附带 grant，或用 `requireGrant` | 0.3.0 已解决（按 digest 的 auth-requests、部署时 `grant`/`requireGrant`） |
 | R7 | P1 | 没有多 App 原子部署 → deployment group | 0.3.0 已解决（deployment group） |
 | R8 | P2 | 没有共享 SQL → 租户级共享 SQL，或只读副本 / 物化视图 | 未解决 |
-| R9 | P2 | 只有 `batch()` → batch 支持断言语句，或受限的 `transaction(fn)` | 未解决 |
-| R10 | P2 | Host API 没有类型和描述 → host-scopes 附带 OpenAPI，纳入 describe 和 `rootstock types` | 未解决 |
+| R9 | P2 | 只有 `batch()` → batch 支持断言语句，或受限的 `transaction(fn)` | 0.5.0 已解决（`batch(…, { expect })`） |
+| R10 | P2 | Host API 没有类型和描述 → host-scopes 附带 OpenAPI，纳入 describe 和 `rootstock types` | 0.4.0 已解决（`putHostApi`） |
 | R11 | P2 | 没有实时推送 → 规划 push-to-user，并与 Graft 事件桥接 | 未解决 |
-| R12 | P2 | 包按租户存储 → 运营级共享包仓库 | 未解决 |
-| R13 | P2 | 没有源码包约定 → 增加 `provenance` 和一个不加载的 `source/` 目录 | 未解决 |
-| R14 | P2 | 没有业务审计 API → `env.RS.audit(entry)` | 未解决 |
-| R15–R17 | P2 | 尽早发布 1.0；文档写明 ERP 场景的配额和限流建议值；SQL 增加时间预算 | 未解决 |
+| R12 | P2 | 包按租户存储 → 运营级共享包仓库 | 0.5.0 已提供（包目录 `catalog:<digest>`），Installer 尚未使用 |
+| R13 | P2 | 没有源码包约定 → 增加 `provenance` 和一个不加载的 `source/` 目录 | 0.5.0 已提供（`source/`、`provenance`），BizSnap 尚未使用 |
+| R14 | P2 | 没有业务审计 API → `env.RS.audit(entry)` | 0.4.0 已解决（`env.RS.audit`） |
+| R15–R17 | P2 | 尽早发布 1.0；文档写明 ERP 场景的配额和限流建议值；SQL 增加时间预算 | 部分解决：配额与限流建议值（0.4.0）；SQL 预算按读取行数（0.5.0 `withBudget`），不按时间；1.0 未发布 |
 
 
 ---

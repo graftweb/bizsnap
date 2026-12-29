@@ -16,7 +16,18 @@ interface Item {
 const invalid = (message: string) => new RootstockError("E_REQUEST_INVALID", message);
 /** A business rule refused the request: an error of the app's own, in Rootstock's error shape. */
 const refused = (code: string, message: string, detail?: Record<string, unknown>) => Response.json({ error: { code, message, ...(detail ? { detail } : {}) } }, { status: 409 });
-const isCheckFailure = (e: unknown) => /CHECK constraint failed/i.test(String((e as Error)?.message ?? e));
+/** The statement of a batch whose expectation did not hold (E_SQL with detail.failedExpectation): nothing was written. */
+function failedExpectation(e: unknown): number | undefined {
+  const err = e as { code?: string; detail?: { failedExpectation?: { index?: unknown } } } | null;
+  const index = err?.code === "E_SQL" ? err.detail?.failedExpectation?.index : undefined;
+  return typeof index === "number" ? index : undefined;
+}
+
+/**
+ * Rows a search may read. A query built from what the user typed (LIKE '%…%' reads every row it cannot rule out)
+ * fails past it with E_SQL_BUDGET_EXCEEDED, instead of holding up the database.
+ */
+const SEARCH_BUDGET = { rowsRead: 50_000 };
 
 /** The items the caller may see: their organization units' and the shared ones. An app's own identity sees all. */
 function visible(ctx: RouteContext): { where: string; args: string[] } {
@@ -56,36 +67,48 @@ const api = router<Env>()
   .get("/items", { scope: "stock.read" }, async (request, env, ctx) => {
     const q = new URL(request.url).searchParams.get("q")?.trim();
     const v = visible(ctx);
-    const { results } = await env.DB.prepare("SELECT sku, name, on_hand, min_level FROM items WHERE " + v.where + (q ? " AND (sku LIKE ? OR name LIKE ?)" : "") + " ORDER BY sku LIMIT 200")
+    const { results } = await env.DB.withBudget(SEARCH_BUDGET)
+      .prepare("SELECT sku, name, on_hand, min_level FROM items WHERE " + v.where + (q ? " AND (sku LIKE ? OR name LIKE ?)" : "") + " ORDER BY sku LIMIT 200")
       .bind(...v.args, ...(q ? ["%" + q + "%", "%" + q + "%"] : []))
       .all();
     return Response.json({ items: results });
   })
+  // Every SQL call is a round trip to the database: the item and its movements are read in one batch.
   .get("/items/:sku", { scope: "stock.read" }, async (_request, env, ctx) => {
-    const item = await findItem(env, ctx, ctx.params.sku!);
-    const { results } = await env.DB.prepare("SELECT delta, reason, user_id, at FROM movements WHERE sku = ? ORDER BY id DESC LIMIT 50").bind(item.sku).all();
-    return Response.json({ item, movements: results });
+    const sku = ctx.params.sku!;
+    const v = visible(ctx);
+    const [item, movements] = await env.DB.batch([
+      env.DB.prepare("SELECT * FROM items WHERE sku = ? AND " + v.where).bind(sku, ...v.args),
+      env.DB.prepare("SELECT delta, reason, user_id, at FROM movements WHERE sku = ? ORDER BY id DESC LIMIT 50").bind(sku),
+    ]);
+    if (!item!.results[0]) throw new RootstockError("E_NOT_FOUND", "no item " + sku);
+    return Response.json({ item: item!.results[0], movements: movements!.results });
   })
-  // A correction (a count, a damaged part). The CHECK on on_hand refuses one that would go below zero, even
-  // when two corrections race; the movement is written in the same batch, so both happen or neither.
+  // A correction (a count, a damaged part). The update only matches while the stock stays at zero or above, and the
+  // batch expects it to change one row: otherwise nothing is written, the movement included, even when two
+  // corrections race.
   .post("/items/:sku/adjust", { scope: "stock.adjust", user: true }, async (request, env, ctx) => {
     const body = (await request.json()) as { delta?: unknown; reason?: unknown };
     const { delta, reason } = body;
     if (typeof delta !== "number" || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 1_000_000) throw invalid("delta must be a non-zero integer");
     if (typeof reason !== "string" || !reason.trim() || reason.length > 200) throw invalid("reason must be a non-empty string of at most 200 characters");
     const item = await findItem(env, ctx, ctx.params.sku!);
+    let after: Item;
     try {
-      await env.DB.batch([
-        env.DB.prepare("UPDATE items SET on_hand = on_hand + ? WHERE sku = ?").bind(delta, item.sku),
-        env.DB.prepare("INSERT INTO movements (sku, delta, reason, user_id) VALUES (?, ?, ?, ?)").bind(item.sku, delta, reason, ctx.principal.userId!),
-      ]);
+      const [updated] = await env.DB.batch<Item>(
+        [
+          env.DB.prepare("UPDATE items SET on_hand = on_hand + ? WHERE sku = ? AND on_hand + ? >= 0 RETURNING *").bind(delta, item.sku, delta),
+          env.DB.prepare("INSERT INTO movements (sku, delta, reason, user_id) VALUES (?, ?, ?, ?)").bind(item.sku, delta, reason, ctx.principal.userId!),
+        ],
+        { expect: [{ index: 0, changes: 1 }] },
+      );
+      after = updated!.results[0]!;
     } catch (e) {
-      if (isCheckFailure(e)) return refused("STOCK_SHORT", "not enough stock of " + item.sku, { sku: item.sku });
+      if (failedExpectation(e) === 0) return refused("STOCK_SHORT", "not enough stock of " + item.sku, { sku: item.sku });
       throw e;
     }
     ctx.waitUntil(platform(env).audit({ action: "stock.adjust", target: { type: "item", id: item.sku, label: item.name }, data: { delta, reason } }).catch((e) => console.error("audit failed", e)));
     warnLowStock(env, ctx, [item.sku]);
-    const after = await findItem(env, ctx, item.sku);
     return Response.json({ item: after });
   })
   // Asks an item's owner to restock it: a message the user sends, so it goes out for the user and needs their
