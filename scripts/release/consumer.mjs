@@ -42,15 +42,18 @@ run(tools, "npm", "install", "--no-audit", "--no-fund");
 const bizsnap = join(tools, "node_modules", ".bin", "bizsnap");
 run(work, bizsnap, "new", "fullstack", "trial", "--id", "acme.trial");
 const app = join(work, "trial");
-const deps = JSON.parse(readFileSync(join(app, "package.json"), "utf8")).dependencies;
-if (deps["@bizsnap/sdk"] !== "^" + version) {
-  console.error(`consumer.mjs: bizsnap new wrote @bizsnap/sdk ${deps["@bizsnap/sdk"]}, not ^${version}`);
-  process.exit(1);
+const written = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+for (const [field, dep] of [["dependencies", "@bizsnap/sdk"], ["devDependencies", "@bizsnap/cli"]]) {
+  if (written[field]?.[dep] !== "^" + version) {
+    console.error(`consumer.mjs: bizsnap new wrote ${dep} ${written[field]?.[dep]} in ${field}, not ^${version}`);
+    process.exit(1);
+  }
 }
 useTarballs(join(app, "package.json"));
 run(app, "npm", "install", "--no-audit", "--no-fund");
 run(app, "npm", "run", "build");
 run(app, "npm", "test");
-run(app, bizsnap, "pack");
+// The app's own bizsnap, as its README says (npx bizsnap pack); --no: never one from the registry.
+run(app, "npx", "--no", "bizsnap", "pack");
 rmSync(work, { recursive: true, force: true });
 console.log(`consumer.mjs: an app made from the ${version} tarballs builds, passes its tests and packs`);
