@@ -13,6 +13,11 @@ export interface Env {
   DEFAULT_TENANT?: string;
   /** The Shell's public URL in "single" and "header" modes (the host API is <PUBLIC_URL>/host/v1). */
   PUBLIC_URL?: string;
+  /**
+   * Other origins the Shell is served from, comma separated, besides the backend's own: the Vite dev server in
+   * development. Writes from anywhere else are refused (CSRF).
+   */
+  SHELL_ORIGINS?: string;
   /** The Rootstock gateway. */
   ROOTSTOCK_URL: string;
   /** Prefix of the issuer of every tenant's user assertions: <ISSUER_BASE>/t/<tenant>. */

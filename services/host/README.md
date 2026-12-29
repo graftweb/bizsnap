@@ -4,6 +4,8 @@ BizSnap 的 Host 后端：本地账户、会话、租户、角色与 RBAC、用�
 
 ## 本地开发
 
+最简单的方式：在仓库根目录运行 `npm run dev:full`，它会同时启动 Rootstock、本服务和 Shell，并创建租户 `dev`（见根目录 README）。下面是单独运行本服务的步骤。
+
 需要一个 Rootstock 网关。在 rootstock 仓库里：
 
 ```sh
@@ -32,7 +34,7 @@ curl -X POST localhost:8790/api/operator/tenants \
   -d '{"id":"dev","name":"Dev","admin":{"login":"admin","name":"Admin","password":"<至少 10 个字符>"}}'
 ```
 
-开发模式（`TENANT_MODE=header`）下，租户取请求头 `X-BizSnap-Tenant`，缺省为 `DEFAULT_TENANT`。
+开发模式（`TENANT_MODE=header`）下，租户取请求头 `X-BizSnap-Tenant`，缺省为 `DEFAULT_TENANT`。Shell 由 Vite 在另一个端口提供时，把它的 origin 写进 `SHELL_ORIGINS`（逗号分隔），否则写请求会被 CSRF 检查拒绝。
 
 ## 部署
 
