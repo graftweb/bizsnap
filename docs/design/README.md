@@ -224,13 +224,13 @@ acme-crm-1.2.0.bizsnap
 
 | 命名空间 | 方法 / 事件 | 说明 | 所需权限 |
 |---|---|---|---|
-| `bizsnap.user` | `me()` → `{ id, name, avatar, locale, timeZone, roles, orgId }` | 只含显示信息，不含凭据 | 无 |
-| `bizsnap.nav` | `open(to)`、`hostUrlFor(to)`、`setTitle(t)` | 跨 App 跳转、生成链接 | 无 |
-| `bizsnap.ui` | `toast(opts)`、`confirm(opts)`、`command(id)`、`shortcut(key)` | Host 级 UI；焦点在 iframe 内时，SDK 转发全局快捷键 | 无（有频率限制） |
-| `bizsnap.perm` | `check(perms)`、`request(perms, { reason })` → `granted[]`；事件 `bizsnap.perm.changed` | 见 §6 | 无 |
-| `bizsnap.notify` | `send(...)`（前端便捷入口，实际转给后端）；事件 `bizsnap.notify.received` | 推荐由后端发送 | `app:bizsnap.platform:notify.send` |
+| `bizsnap.user` | `me()` → `{ id, name, email?, avatarUrl?, locale, timeZone, roles, tenant: { id, name } }` | 只含显示信息，不含凭据 | 无 |
+| `bizsnap.nav` | `open(target, { replace?, newTab? })`、`hrefFor(target)`；`target` 为 `{ path }` 或 `{ app, route? }` | 跨 App 跳转、生成链接；App 内部路由照常用自己的路由器 | 无 |
+| `bizsnap.ui` | `toast(opts)` → 是否点了操作按钮、`confirm(opts)` → `boolean`、`shortcut(key)` → 是否已处理 | Host 级 UI；焦点在 iframe 内时，SDK 转发全局快捷键 | 无（有频率限制） |
+| `bizsnap.perm` | `check(perms)` → `Record<perm, boolean>`、`request(perms, { reason? })` → `{ granted, denied }`；事件 `changed` → `{ granted, revoked }` | 见 §6；`request` 调用时设 `timeoutMs: 0` | 无 |
+| `bizsnap.notify` | 事件 `received` → `{ id, title, body?, path?, appId, createdAt }` | 前端只接收；发送由 App 后端调用 `bizsnap.platform`（需 `app:bizsnap.platform:notify.send`） | 无 |
 | `bizsnap.audit` | `log(entry)` | 前端业务审计的便捷入口；Host 写入调用方的 appId 和版本 | `app:bizsnap.platform:audit.write` |
-| `bizsnap.widget` | `setTitle`、`setBadge`、`requestConfig()`、`resize(rows)`（在 min/max 范围内） | 只对小部件实例有效 | 无 |
+| `bizsnap.widget` | `setTitle(t \| null)`、`setBadge(b \| null)`、`openSettings()`；参数见 `WidgetParams`（`widget, placement, config, size`） | 只对小部件实例有效 | 无 |
 | context | `app.context.theme` `{ mode, tokens }`、`locale`、`params` | 由 Graft 原生提供 | — |
 
 - **默认的调用控制**：Host 方法对所有已安装的 App 开放，敏感方法在实现里检查 `ctx.caller` 和权限（Graft 的 `policy.canCall` 是同步的，拿不到参数，见 G9）。用 `policy.canCall` 加一条规则：App 方法只允许同一个包内的 App 互相调用，或者 `bizsnap.json` 的 `requires.packages` 声明过的依赖包。
