@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { BizSnapManifest } from "@bizsnap/manifest";
 import { catalogFor, graftFile, usesApp } from "../catalog.js";
 import type { AppEnv } from "../context.js";
-import { first, json } from "../db.js";
+import { first, json, reads, stmt } from "../db.js";
 import { notFound } from "../errors.js";
 import { authed } from "../middleware.js";
 import { fileKey, isPublicFile } from "../packages/files.js";
@@ -13,8 +13,13 @@ export const catalogRoutes = new Hono<AppEnv>()
   .get("/apps/:app/:file", async (c) => {
     const t = c.get("tenant");
     const appId = c.req.param("app");
-    const row = await first<{ r2_key: string; version: string; content_hash: string }>(c.env.DB, "SELECT r2_key, version, content_hash FROM catalog_apps WHERE tenant_id = ? AND app_id = ?", t.id, appId);
-    const app = await first<{ has_back_end: number }>(c.env.DB, "SELECT has_back_end FROM apps WHERE tenant_id = ? AND app_id = ?", t.id, appId);
+    const db = c.env.DB;
+    const [rows, apps] = await reads(db, [
+      stmt(db, "SELECT r2_key, version, content_hash FROM catalog_apps WHERE tenant_id = ? AND app_id = ?", t.id, appId),
+      stmt(db, "SELECT has_back_end FROM apps WHERE tenant_id = ? AND app_id = ?", t.id, appId),
+    ]);
+    const row = rows![0] as { r2_key: string; version: string; content_hash: string } | undefined;
+    const app = apps![0] as { has_back_end: number } | undefined;
     if (!row || c.req.param("file") !== graftFile(row.version, row.content_hash) || !usesApp(c.get("permissions"), appId, app?.has_back_end === 1)) throw notFound("no such app");
     const o = await c.env.PACKAGES.get(row.r2_key);
     if (!o) throw notFound("no such app");
