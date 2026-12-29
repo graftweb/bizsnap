@@ -1,0 +1,63 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@bizsnap/manifest@0/schema/bizsnap.v1.json",
+  "bizsnap": 1,
+  "id": "example.stock",
+  "version": "0.1.0",
+  "name": {
+    "zh-CN": "库存服务",
+    "en": "Stock service"
+  },
+  "description": {
+    "zh-CN": "库存示例：查询、调整与预留，供其他 App 调用",
+    "en": "An example service: stock levels, corrections and reservations, for other apps"
+  },
+  "requires": {
+    "bizsnap": "^1.0"
+  },
+  "apps": [
+    {
+      "id": "example.stock.api",
+      "rootstock": "backends/example.stock.api.rootstock"
+    }
+  ],
+  "delegated": {
+    "app:bizsnap.platform:notify.send": {
+      "reason": {
+        "zh-CN": "库存不足时通知物料负责人",
+        "en": "Tell an item's owner when its stock runs low"
+      }
+    },
+    "app:bizsnap.platform:audit.write": {
+      "reason": {
+        "zh-CN": "记录库存调整与预留",
+        "en": "Record stock corrections and reservations"
+      }
+    }
+  },
+  "exports": {
+    "scopes": [
+      "app:example.stock.api:stock.read",
+      "app:example.stock.api:stock.reserve"
+    ]
+  },
+  "roles": {
+    "stock.viewer": {
+      "name": {
+        "zh-CN": "库存查看",
+        "en": "Stock viewer"
+      },
+      "permissions": [
+        "app:example.stock.api:stock.read"
+      ]
+    },
+    "stock.keeper": {
+      "name": {
+        "zh-CN": "库管员",
+        "en": "Stock keeper"
+      },
+      "permissions": [
+        "app:example.stock.api:*"
+      ]
+    }
+  }
+}

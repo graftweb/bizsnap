@@ -1,0 +1,30 @@
+{
+  "name": "@bizsnap/template-backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "BizSnap App template: a Rootstock backend without a front end (a service other apps call)",
+  "scripts": {
+    "dev": "rootstock dev .",
+    "build": "npm run typecheck && rootstock build . --out backends/example.stock.api.rootstock",
+    "typecheck": "tsc --noEmit",
+    "types": "rootstock types .",
+    "test": "vitest run",
+    "check": "rootstock check ."
+  },
+  "dependencies": {
+    "@bizsnap/sdk": "0.0.0",
+    "@graftweb/rootstock": "^0.2.0"
+  },
+  "devDependencies": {
+    "@graftweb/rootstock-cli": "^0.2.0",
+    "@graftweb/rootstock-server": "^0.2.0",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.12",
+    "workerd": "^1.20261223.1"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  }
+}

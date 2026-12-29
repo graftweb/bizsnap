@@ -4,17 +4,20 @@
 |---|---|
 | [`app-routed`](app-routed) | an app with pages: React Router 8 in data mode, bound by the Shell to a path (`bizsnap.json` `routes`) |
 | [`app-single`](app-single) | an app without a router: a dashboard widget, a side panel, a one-screen tool |
+| [`backend`](backend) | a Rootstock backend without a front end: a service other apps call, with the scopes it exports |
+| [`fullstack`](fullstack) | an app with pages and its own Rootstock backend, in one package |
 
-Both are Vite + TypeScript + Tailwind CSS 4 + [`@bizsnap/ui`](../packages/ui) (the design tokens, the theme sync and the components, shadcn/ui underneath), with `@graftweb/vite-plugin` writing the Graft package. Each is a whole BizSnap App package: `bizsnap.json` names the front end the build writes to `apps/`.
+The front ends are Vite + TypeScript + Tailwind CSS 4 + [`@bizsnap/ui`](../packages/ui) (the design tokens, the theme sync and the components, shadcn/ui underneath), with `@graftweb/vite-plugin` writing the Graft package. The backends are Rootstock workers with SQL migrations and unit tests. Each template is a whole BizSnap App package: `bizsnap.json` names what the build writes to `apps/` (`.graft`) and `backends/` (`.rootstock`).
 
 ## Start an app
 
-Copy a template, then change the ids: the package id in `bizsnap.json` (`example.orders`), the app id in `public/graft.json`, `bizsnap.json` `apps` / `routes` / `widgets` and the `out` path in `vite.config.ts` (`example.orders.web`; an app id starts with its package id), and the package name. Outside this repository, replace the `0.0.0` versions of the `@bizsnap/*` dependencies with the published ones.
+Copy a template, then change the ids: the package id in `bizsnap.json` (`example.orders`), the app id in `public/graft.json`, `bizsnap.json` `apps` / `routes` / `widgets` and the `out` path in `vite.config.ts` (`example.orders.web`; an app id starts with its package id), and the package name. With a backend, the app id is also in `rootstock.json`, `rootstock-env.d.ts` and the `.rootstock` path (`package.json` `build` or `vite.config.ts`). Outside this repository, replace the `0.0.0` versions of the `@bizsnap/*` dependencies with the published ones.
 
 ```sh
 npm install
 npm run dev      # open /__graft/dev: the app in Graft's simulated host, with stand-ins for the Shell
-npm run build    # type-check, then dist/ and apps/<app id>.graft
+npm test         # with a backend: its unit tests
+npm run build    # type-check, then apps/<app id>.graft and, with a backend, backends/<app id>.rootstock
 npx bizsnap pack # check and write <package id>-<version>.bizsnap, for the administrator to install
 ```
 

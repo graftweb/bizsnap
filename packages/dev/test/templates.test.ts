@@ -16,6 +16,8 @@ describe("templates", () => {
       const b = validateManifest(json(name, "bizsnap.json"));
       expect(b.issues.filter((i) => i.severity === "error")).toEqual([]);
       if (!b.ok) return;
+      const front = b.manifest.apps.find((a) => a.graft);
+      if (!front) return; // a backend-only package
       const g = json(name, "public/graft.json");
       const gv = validateGraft(g);
       expect(gv.ok, JSON.stringify(gv)).toBe(true);
