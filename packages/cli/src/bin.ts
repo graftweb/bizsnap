@@ -68,8 +68,9 @@ async function create(argv: string[]): Promise<number> {
     const there = join(repo.root, "examples", basename(r.dir));
     const shown = relative(process.cwd(), there).startsWith("..") ? there : relative(process.cwd(), there);
     console.warn(
-      `\nThis bizsnap runs from the repository (${repo.root}): the app's @bizsnap/* dependencies resolve only in one of its workspaces, they may not be on npm.` +
-        `\nCreate the app there instead, for example:\n\n  npx bizsnap new ${template} ${shown}${flagText(flags)}\n  npm install    # in ${repo.root}`,
+      `\nThis bizsnap runs from the repository (${repo.root}): it gives the app the repository's own @bizsnap/* packages, which resolve only in one of its workspaces.` +
+        `\nFor an app of its own, remove ${dir} and create it with the published CLI:\n\n  npx @bizsnap/cli new ${template} ${dir}${flagText(flags)}\n` +
+        `\nOr, to build it against the repository's packages, create it there:\n\n  npx bizsnap new ${template} ${shown}${flagText(flags)}\n  npm install    # in ${repo.root}`,
     );
   }
   return 0;
