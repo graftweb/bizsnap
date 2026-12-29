@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { useGraft } from "@graftweb/react/app";
+import { LocaleContext } from "./lib/texts.js";
 import { applyTheme, type Theme, type ThemeMode } from "./theme.js";
 
 const ModeContext = createContext<ThemeMode>("light");
@@ -19,16 +20,25 @@ export interface BizSnapProviderProps {
 }
 
 /**
- * Applies the Shell's theme (Graft's context.theme) to the app's document and keeps it in step, passes the
- * document title and the Shell's shortcuts on. Put it inside GraftProvider, around the app.
+ * Applies the Shell's theme (Graft's context.theme) and language (context.locale, to <html lang> and the components'
+ * own texts) to the app's document and keeps them in step, passes the document title and the Shell's shortcuts on.
+ * Put it inside GraftProvider, around the app.
  */
 export function BizSnapProvider({ children, shortcuts = true }: BizSnapProviderProps) {
   const app = useGraft();
   const [mode, setMode] = useState<ThemeMode>(() => applyTheme(app.context.theme as Theme | undefined));
+  const [locale, setLocale] = useState<string | undefined>(() => app.context.locale);
   useLayoutEffect(() => {
     setMode(applyTheme(app.context.theme as Theme | undefined));
-    return app.onContext((c) => setMode(applyTheme(c.theme as Theme | undefined)));
+    setLocale(app.context.locale);
+    return app.onContext((c) => {
+      setMode(applyTheme(c.theme as Theme | undefined));
+      setLocale(c.locale);
+    });
   }, [app]);
+  useLayoutEffect(() => {
+    if (locale) document.documentElement.lang = locale;
+  }, [locale]);
 
   // The Shell shows the app's title (browser tab, phone title bar), but Graft's route binding mirrors only
   // app.setTitle: pass document.title on, so that PageHeader's documentTitle reaches the Shell.
@@ -56,7 +66,11 @@ export function BizSnapProvider({ children, shortcuts = true }: BizSnapProviderP
     return () => removeEventListener("keydown", onKey);
   }, [app, shortcuts]);
 
-  return <ModeContext.Provider value={mode}>{children}</ModeContext.Provider>;
+  return (
+    <ModeContext.Provider value={mode}>
+      <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>
+    </ModeContext.Provider>
+  );
 }
 
 /** The current theme mode, for code that draws with colours itself (charts, canvases). */

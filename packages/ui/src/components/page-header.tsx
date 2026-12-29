@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "../lib/cn.js";
+import { useUiTexts } from "../lib/texts.js";
 
 export interface Crumb {
   label: React.ReactNode;
@@ -28,6 +29,7 @@ export interface PageHeaderProps extends Omit<React.ComponentProps<"header">, "t
 
 /** The header every page starts with: breadcrumbs, title, status, description and actions. */
 export function PageHeader({ title, description, breadcrumbs, renderLink, status, actions, documentTitle, className, ...props }: PageHeaderProps) {
+  const texts = useUiTexts();
   const docTitle = documentTitle === false ? undefined : (documentTitle ?? (typeof title === "string" ? title : undefined));
   React.useEffect(() => {
     if (docTitle) document.title = docTitle;
@@ -36,7 +38,7 @@ export function PageHeader({ title, description, breadcrumbs, renderLink, status
   return (
     <header data-slot="page-header" className={cn("flex flex-col gap-2", className)} {...props}>
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav aria-label="Breadcrumb">
+        <nav aria-label={texts.breadcrumb}>
           <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             {breadcrumbs.map((c, i) => (
               <li key={i} className="flex items-center gap-1">

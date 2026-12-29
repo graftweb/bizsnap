@@ -129,7 +129,7 @@ export function brandTokens(brand: { chroma: number; hue: number }, mode: ThemeM
     return {
       "--primary": "oklch(0.5 " + f(c) + " " + f(h) + ")",
       "--primary-foreground": "oklch(0.99 0 0)",
-      "--ring": "oklch(0.5 " + f(c) + " " + f(h) + " / 50%)",
+      "--ring": "oklch(0.5 " + f(c) + " " + f(h) + ")",
       "--accent": "oklch(0.96 " + f(c * 0.1) + " " + f(h) + ")",
       "--accent-foreground": "oklch(0.30 " + f(c * 0.4) + " " + f(h) + ")",
     };
@@ -137,7 +137,7 @@ export function brandTokens(brand: { chroma: number; hue: number }, mode: ThemeM
   return {
     "--primary": "oklch(0.68 " + f(c * 0.85) + " " + f(h) + ")",
     "--primary-foreground": "oklch(0.16 0.01 265)",
-    "--ring": "oklch(0.68 " + f(c * 0.85) + " " + f(h) + " / 55%)",
+    "--ring": "oklch(0.68 " + f(c * 0.85) + " " + f(h) + ")",
     "--accent": "oklch(0.28 " + f(c * 0.2) + " " + f(h) + ")",
     "--accent-foreground": "oklch(0.92 " + f(c * 0.15) + " " + f(h) + ")",
   };

@@ -1,6 +1,7 @@
 
 import * as React from "react"
 import { cn } from "../../lib/cn.js"
+import { useUiTexts } from "../../lib/texts.js"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "./button.js"
@@ -54,6 +55,7 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  const texts = useUiTexts()
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -61,10 +63,13 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // Narrow: a sheet from the bottom, up to 90% high (handbook §11.2).
+          "max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[90%] max-sm:max-w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:duration-200 max-sm:data-open:slide-in-from-bottom-10 max-sm:data-open:zoom-in-100 max-sm:data-closed:slide-out-to-bottom-10 max-sm:data-closed:zoom-out-100",
           className
         )}
         {...props}
       >
+        <div aria-hidden className="mx-auto -mt-1 h-1 w-10 rounded-full bg-border sm:hidden" />
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
@@ -75,7 +80,7 @@ function DialogContent({
             >
               <XIcon
               />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{texts.close}</span>
             </Button>
           </DialogPrimitive.Close>
         )}
@@ -102,6 +107,7 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean
 }) {
+  const texts = useUiTexts()
   return (
     <div
       data-slot="dialog-footer"
@@ -114,7 +120,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="outline">{texts.close}</Button>
         </DialogPrimitive.Close>
       )}
     </div>
@@ -129,7 +135,7 @@ function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        "font-heading text-lg leading-snug font-semibold",
         className
       )}
       {...props}

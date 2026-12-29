@@ -41,7 +41,7 @@
   --secondary-foreground: oklch(0.25 0.02 265);
   --accent: oklch(0.96 0.02 262);
   --accent-foreground: oklch(0.30 0.08 262);
-  --ring: oklch(0.53 0.19 262 / 50%);
+  --ring: oklch(0.53 0.19 262);
   --border: oklch(0.92 0.006 265);
   --input: oklch(0.89 0.008 265);
   --bs-border-strong: oklch(0.82 0.01 265);
@@ -99,10 +99,10 @@
   --bs-form-max-width: 45rem;
   --bs-section-gap: 1rem;
 
-  /* Density: comfortable */
-  --bs-control-height: 2.25rem;
+  /* Density: comfortable; narrow viewports get taller controls and tighter cards */
+  --bs-control-height: 2.5rem;
   --bs-row-height: 2.75rem;
-  --bs-card-padding: 1.25rem;
+  --bs-card-padding: 1rem;
   --bs-field-gap: 1rem;
 
   color-scheme: light;
@@ -112,6 +112,8 @@
   :root {
     --bs-page-padding: 1.25rem;
     --bs-section-gap: 1.5rem;
+    --bs-control-height: 2.25rem;
+    --bs-card-padding: 1.25rem;
   }
 }
 
@@ -149,7 +151,7 @@
   --secondary-foreground: oklch(0.96 0.005 265);
   --accent: oklch(0.28 0.04 262);
   --accent-foreground: oklch(0.92 0.03 262);
-  --ring: oklch(0.68 0.16 262 / 55%);
+  --ring: oklch(0.68 0.16 262);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --bs-border-strong: oklch(1 0 0 / 22%);
@@ -193,11 +195,11 @@
 /* Subtle backgrounds of the status colours: alerts, light badges, highlighted rows. */
 :root,
 .dark {
-  --bs-success-subtle: color-mix(in oklch, var(--bs-success) var(--bs-subtle-mix), var(--background));
-  --bs-warning-subtle: color-mix(in oklch, var(--bs-warning) var(--bs-subtle-mix), var(--background));
-  --bs-info-subtle: color-mix(in oklch, var(--bs-info) var(--bs-subtle-mix), var(--background));
-  --bs-neutral-subtle: color-mix(in oklch, var(--bs-neutral) var(--bs-subtle-mix), var(--background));
-  --bs-destructive-subtle: color-mix(in oklch, var(--destructive) var(--bs-subtle-mix), var(--background));
+  --bs-success-subtle: color-mix(in oklab, var(--bs-success) var(--bs-subtle-mix), var(--background));
+  --bs-warning-subtle: color-mix(in oklab, var(--bs-warning) var(--bs-subtle-mix), var(--background));
+  --bs-info-subtle: color-mix(in oklab, var(--bs-info) var(--bs-subtle-mix), var(--background));
+  --bs-neutral-subtle: color-mix(in oklab, var(--bs-neutral) var(--bs-subtle-mix), var(--background));
+  --bs-destructive-subtle: color-mix(in oklab, var(--destructive) var(--bs-subtle-mix), var(--background));
 }
 
 @theme inline {
@@ -286,7 +288,12 @@
   *,
   ::before,
   ::after {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  /* The focus ring of everything that draws none itself (links, plain buttons); components draw theirs with ring-2. */
+  :focus-visible:not(iframe) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
   html {
     @apply bg-background text-foreground font-sans antialiased;

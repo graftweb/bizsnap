@@ -28,4 +28,5 @@ export * from "./stat-card.js";
 export * from "./status-badge.js";
 
 export { cn } from "../lib/cn.js";
+export { LocaleContext, uiTexts, useUiTexts, type UiTexts } from "../lib/texts.js";
 export { useIsMobile } from "../hooks/use-mobile.js";
