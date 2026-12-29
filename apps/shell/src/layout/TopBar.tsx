@@ -93,7 +93,7 @@ function NotificationsMenu() {
       </Tip>
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuLabel className="flex items-center justify-between text-foreground">
-          {t("top.notifications")}
+          <h2 className="text-sm font-semibold">{t("top.notifications")}</h2>
           {unread > 0 && (
             <button type="button" className="text-xs font-normal text-muted-foreground hover:text-foreground" onClick={() => notifications.markAllRead()} data-testid="notifications-read-all">
               {t("notify.readAll")}

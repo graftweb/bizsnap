@@ -61,11 +61,11 @@ export function HostDialogs() {
           </p>
         )}
         <DialogFooter className="sm:justify-between">
-          <Button variant="ghost" size="sm" onClick={() => dialogs.answer(d.id, "deny-always")}>
+          <Button variant="ghost" onClick={() => dialogs.answer(d.id, "deny-always")}>
             {t("perm.denyAlways")}
           </Button>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <Button variant="outline" onClick={close}>
+            <Button variant="outline" autoFocus onClick={close}>
               {t("perm.deny")}
             </Button>
             <Button onClick={() => dialogs.answer(d.id, "allow")}>{t("perm.allow")}</Button>

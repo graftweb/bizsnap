@@ -7,7 +7,7 @@ import { Page } from "../layout/AppLayout";
 import { TABLET, useMediaQuery } from "../lib/media";
 import { cn } from "../lib/utils";
 import { useShell } from "../shell/context";
-import { cellsOf, clampSize, compact, firstFit, GAP_PX, moveItem, pixelsOf, resizeItem, ROW_PX, rowsOf, sorted, type SizeLimits } from "./grid";
+import { cellsOf, clampSize, COLUMNS, compact, firstFit, GAP_PX, moveItem, pixelsOf, resizeItem, ROW_PX, rowsOf, sorted, type SizeLimits } from "./grid";
 import { WidgetCard, type CardActions, type HandleKind } from "./WidgetCard";
 import { WidgetLibrary } from "./WidgetLibrary";
 import { WidgetSettings } from "./WidgetSettings";
@@ -164,24 +164,22 @@ export function DashboardPage() {
 
   return (
     <Page title={t("dashboard.title")} actions={actionsBar}>
-      {items.length === 0 && !editing ? (
+      {items.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed p-12 text-center">
           <LayoutDashboardIcon className="mb-3 size-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">{t("dashboard.empty")}</p>
-          <Button variant="outline" className="mt-4" onClick={() => (startEditing(), setLibrary(true))}>
+          <Button variant="outline" className="mt-4" onClick={() => (editing || startEditing(), setLibrary(true))}>
             <PlusIcon /> {t("dashboard.add")}
           </Button>
         </div>
       ) : wide ? (
         <div
           ref={gridRef}
-          className={cn("relative", editing && "rounded-lg")}
-          style={{
-            height: rows * ROW_PX + Math.max(0, rows - 1) * GAP_PX,
-            ...(editing && width > 0 ? gridBackground(width) : {}),
-          }}
+          className="relative"
+          style={{ height: rows * ROW_PX + Math.max(0, rows - 1) * GAP_PX }}
           data-testid="dashboard-grid"
         >
+          {editing && width > 0 && <GridCells rows={rows} width={width} />}
           {width > 0 &&
             preview.map((it) => {
               const target = pixelsOf(it, width);
@@ -227,13 +225,11 @@ export function DashboardPage() {
   );
 }
 
-/** Edit mode: the cells, tinted. */
-function gridBackground(width: number): React.CSSProperties {
-  const col = (width - GAP_PX * 11) / 12;
-  return {
-    backgroundImage: [
-      `repeating-linear-gradient(to bottom, transparent 0 ${ROW_PX}px, var(--background) ${ROW_PX}px ${ROW_PX + GAP_PX}px)`,
-      `repeating-linear-gradient(to right, var(--muted) 0 ${col}px, transparent ${col}px ${col + GAP_PX}px)`,
-    ].join(", "),
-  };
+/** Edit mode: the free cells, dashed. */
+function GridCells({ rows, width }: { rows: number; width: number }) {
+  const cells = [];
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < COLUMNS; x++)
+      cells.push(<div key={y * COLUMNS + x} className="absolute rounded-md border border-dashed border-border" style={pixelsOf({ x, y, w: 1, h: 1 }, width)} />);
+  return <div aria-hidden className="pointer-events-none">{cells}</div>;
 }

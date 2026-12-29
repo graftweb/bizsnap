@@ -36,6 +36,18 @@ test("the dashboard shows the default widget; edit mode adds, moves and resizes 
   await expect(grid.locator("[data-x]").nth(1)).toHaveAttribute("data-w", "5");
 });
 
+test("edit mode keeps the empty state when the last widget goes; its add button opens the library", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page);
+  await expect(frameOf(page, "default-summary").getByTestId("widget-count")).toHaveText("3");
+  await page.getByTestId("dashboard-edit").click();
+  await widget(page, "default-summary").getByTestId("widget-remove").click();
+  await expect(page.getByText(/^(仪表盘上还没有小部件|No widgets on the dashboard yet)$/)).toBeVisible();
+  await page.getByTestId("main").getByRole("button", { name: /^(添加小部件|Add widget)$/ }).last().click();
+  await page.getByTestId("widget-library").getByTestId("add-example.demo/summary").click();
+  await expect(page.getByTestId("dashboard-grid").locator("[data-x]")).toHaveCount(1);
+});
+
 test("a widget's settings form comes from its schema; the widget shows them and sets its badge", async ({ page }) => {
   await page.goto("/");
   await signIn(page);
