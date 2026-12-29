@@ -1,0 +1,31 @@
+{
+  "name": "@bizsnap/server-sdk",
+  "version": "0.0.0",
+  "description": "For BizSnap app backends on Rootstock: the platform's notifications and audit, the user directory, BizSnap claims, and asking users for delegated permissions",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/graftweb/bizsnap.git",
+    "directory": "packages/server-sdk"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@bizsnap/sdk": "0.0.0",
+    "@graftweb/rootstock-protocol": "^0.2.0"
+  }
+}

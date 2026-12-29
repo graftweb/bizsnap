@@ -12,6 +12,9 @@
       "@bizsnap/sdk": [
         "./packages/sdk/src/index.ts"
       ],
+      "@bizsnap/server-sdk": [
+        "./packages/server-sdk/src/index.ts"
+      ],
       "@bizsnap/ui": [
         "./packages/ui/src/index.ts"
       ],

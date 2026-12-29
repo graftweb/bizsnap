@@ -8,6 +8,7 @@ export default defineConfig({
     alias: [
       { find: /^@bizsnap\/manifest$/, replacement: src("manifest") },
       { find: /^@bizsnap\/sdk$/, replacement: src("sdk") },
+      { find: /^@bizsnap\/server-sdk$/, replacement: src("server-sdk") },
       { find: /^@bizsnap\/ui$/, replacement: src("ui") },
       { find: /^@bizsnap\/dev$/, replacement: src("dev") },
       { find: /^@bizsnap\/ui\/components$/, replacement: fileURLToPath(new URL("./packages/ui/src/components/index.ts", import.meta.url)) },
