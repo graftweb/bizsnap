@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../src/api/http";
 import { adminApi } from "../src/admin/api";
+import { compareVersions, jobPath, packagePath } from "../src/admin/pages/packages/parts";
 
 function recorder(answer: (url: string, init: RequestInit) => Response = () => Response.json({ items: [] })) {
   const calls: { url: string; method: string; type?: string; body?: unknown }[] = [];
@@ -49,5 +50,16 @@ describe("admin api", () => {
     const e = await api.roles.remove("admin").catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ApiError);
     expect([(e as ApiError).status, (e as ApiError).code, (e as ApiError).detail]).toEqual([409, "E_CONFLICT", { users: 1 }]);
+  });
+});
+
+describe("package pages", () => {
+  it("orders versions", () => {
+    expect(["1.10.0", "1.2.0", "1.2.0-beta.1", "0.9.9"].sort(compareVersions)).toEqual(["0.9.9", "1.2.0-beta.1", "1.2.0", "1.10.0"]);
+  });
+
+  it("links absolutely", () => {
+    expect(jobPath("acme.crm", "j/1")).toBe("/admin/packages/acme.crm/jobs/j%2F1");
+    expect(packagePath("a b")).toBe("/admin/packages/a%20b");
   });
 });

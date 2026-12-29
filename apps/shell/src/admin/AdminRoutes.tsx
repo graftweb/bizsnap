@@ -9,7 +9,7 @@ const SECTIONS: { path: string; label: AdminKey; page: React.LazyExoticComponent
   { path: "users", label: "section.users", page: lazy(() => import("./pages/Users").then((m) => ({ default: m.UsersPage }))) },
   { path: "roles", label: "section.roles", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
   { path: "org", label: "section.org", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
-  { path: "packages", label: "section.packages", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
+  { path: "packages", label: "section.packages", page: lazy(() => import("./pages/packages").then((m) => ({ default: m.PackagesPage }))) },
   { path: "audit", label: "section.audit", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
   { path: "defaults", label: "section.defaults", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
   { path: "tenant", label: "section.tenant", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
@@ -25,7 +25,10 @@ function Loading() {
   );
 }
 
-/** /admin/*: the administration pages, for administrators only. Each section loads on first use. */
+/**
+ * /admin/*: the administration pages, for administrators only. Each section loads on first use. Links are absolute:
+ * in splat routes a relative link resolves against the whole current path.
+ */
 export function AdminRoutes() {
   const { session } = useShell();
   const t = useAdminT();
@@ -36,7 +39,7 @@ export function AdminRoutes() {
         {SECTIONS.map((s) => (
           <NavLink
             key={s.path}
-            to={s.path}
+            to={"/admin/" + s.path}
             className={({ isActive }) => cn("-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap", isActive ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
           >
             {t(s.label)}
