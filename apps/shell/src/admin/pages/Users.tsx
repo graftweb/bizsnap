@@ -37,7 +37,7 @@ function UserDialog({ user, roles, units, onClose, onSaved }: { user: AdminUser 
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{user === "new" ? t("users.new") : t("users.edit")}</DialogTitle>
         </DialogHeader>

@@ -34,7 +34,7 @@ function RoleDialog({ role, choices, onClose, onSaved }: { role: Role | "new"; c
   const options = choices.map((c) => ({ id: c.permission, label: <span className="font-mono text-xs">{c.permission}</span>, hint: c.description ? text(c.description) : undefined }));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{role === "new" ? t("roles.new") : t("roles.edit")}</DialogTitle>
         </DialogHeader>

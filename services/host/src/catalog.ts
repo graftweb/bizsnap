@@ -9,6 +9,12 @@ export function usesApp(rbac: readonly string[], appId: string, hasBackEnd: bool
   return [...rbac, ...BASE_PERMISSIONS].some((g) => g === "*" || g.startsWith(`app:${appId}:`));
 }
 
+/**
+ * The file name a front end is downloaded as: its version and content hash, so that a package uploaded again with the
+ * same version and other contents is never served from a browser's cache (the downloads are immutable).
+ */
+export const graftFile = (version: string, contentHash: string) => `${version}-${contentHash.slice(0, 16)}.graft`;
+
 const fileUrl = (id: string, version: string, path: string) => `/api/catalog/packages/${encodeURIComponent(id)}/${encodeURIComponent(version)}/files/${path.split("/").map(encodeURIComponent).join("/")}`;
 
 /** GET /api/catalog for a user: what they can use of the installed packages. */
@@ -38,7 +44,7 @@ export async function catalogFor(db: D1Database, tenantId: string, rbac: string[
         .filter((a) => visible.has(a.id) && front.has(a.id))
         .map((a) => {
           const c = front.get(a.id)!;
-          return { appId: a.id, version: c.version, contentHash: c.content_hash, url: `/api/catalog/apps/${encodeURIComponent(a.id)}/${encodeURIComponent(c.version)}.graft`, hasBackend: backEnds.has(a.id) };
+          return { appId: a.id, version: c.version, contentHash: c.content_hash, url: `/api/catalog/apps/${encodeURIComponent(a.id)}/${encodeURIComponent(graftFile(c.version, c.content_hash))}`, hasBackend: backEnds.has(a.id) };
         }),
       routes,
       widgets: (m.widgets ?? []).filter((w) => visible.has(w.app) && may(w.permissions)).map((w) => ({ ...w, ...(w.config ? { configSchemaUrl: fileUrl(m.id, m.version, w.config.schema) } : {}) })),
