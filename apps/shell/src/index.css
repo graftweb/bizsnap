@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@import "@bizsnap/ui/theme.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    /* The Shell page never scrolls; pages and apps scroll inside the main area. */
+    overflow: hidden;
+  }
+  /* App frames take the Shell's scheme, so that their canvas matches before the app paints. */
+  [data-graft-app] iframe {
+    color-scheme: light;
+  }
+  .dark [data-graft-app] iframe {
+    color-scheme: dark;
+  }
+}

@@ -1,0 +1,68 @@
+import { expect, test } from "@playwright/test";
+import { mainApp, signIn } from "./helpers";
+
+test("sign in, open a bound app, follow its routes with back and forward, reload a deep link", async ({ page }) => {
+  await page.goto("/demo");
+  await signIn(page);
+
+  const app = mainApp(page);
+  await expect(app.getByTestId("title")).toHaveText("Items");
+
+  await app.getByRole("link", { name: "Item 2" }).click();
+  await expect(app.getByTestId("title")).toHaveText("Item 2");
+  await expect(page).toHaveURL(/\/demo\/items\/2$/);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(app.getByTestId("title")).toHaveText("Items");
+
+  await page.goForward();
+  await expect(page).toHaveURL(/\/demo\/items\/2$/);
+  await expect(app.getByTestId("title")).toHaveText("Item 2");
+
+  await page.reload();
+  await expect(mainApp(page).getByTestId("title")).toHaveText("Item 2");
+});
+
+test("an app asks the Shell for a confirmation, a toast, a navigation and a permission", async ({ page }) => {
+  await page.goto("/demo/items/1");
+  await signIn(page);
+  const app = mainApp(page);
+  await expect(app.getByTestId("title")).toHaveText("Item 1");
+
+  await app.getByRole("button", { name: "Confirm" }).click();
+  const dialog = page.getByTestId("host-confirm");
+  await expect(dialog).toContainText("Delete item 1?");
+  await dialog.getByRole("button", { name: /确定|OK/ }).click();
+  await expect(app.locator("#out")).toHaveText("true");
+
+  await app.getByRole("button", { name: "Toast" }).click();
+  await expect(page.getByText("Saved item 1")).toBeVisible();
+
+  await app.getByRole("button", { name: "Ask permission" }).click();
+  const perm = page.getByTestId("host-permission");
+  await expect(perm).toContainText("app:bizsnap.platform:notify.send");
+  await perm.getByRole("button", { name: /^(允许|Allow)$/ }).click();
+  await expect(app.locator("#out")).toContainText('"granted":["app:bizsnap.platform:notify.send"]');
+  // Allowed once: asked again, it is granted without a dialog.
+  await app.getByRole("button", { name: "Ask permission" }).click();
+  await expect(app.locator("#out")).toContainText('"granted":["app:bizsnap.platform:notify.send"]');
+  await expect(perm).toBeHidden();
+
+  await app.getByRole("button", { name: "Shell settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("the theme reaches the app, and a shortcut pinned on the Apps screen appears in the sidebar", async ({ page }) => {
+  await page.goto("/apps");
+  await signIn(page);
+  await page.getByTestId("pin-example.demo/item-2").click();
+  await expect(page.getByTestId("pinned-example.demo/item-2")).toBeVisible();
+  await page.getByTestId("pinned-example.demo/item-2").click();
+  await expect(mainApp(page).getByTestId("title")).toHaveText("Item 2");
+
+  await page.getByTestId("user-menu").click();
+  await page.getByRole("menuitemradio", { name: /暗色|Dark/ }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(mainApp(page).locator("html")).toHaveClass(/dark/);
+});

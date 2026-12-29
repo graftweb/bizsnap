@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "types": ["vite/client", "@graftweb/vite-plugin/client", "node"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@bizsnap/manifest": ["../../packages/manifest/src/index.ts"],
+      "@bizsnap/sdk": ["../../packages/sdk/src/index.ts"]
+    }
+  },
+  "include": ["src", "test", "e2e", "dev", "vite.config.ts", "playwright.config.ts"]
+}
