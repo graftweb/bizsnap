@@ -58,6 +58,8 @@ export function createRootstockStub() {
   /** Answers for app paths on the gateway (/<tenant>/<appId>/…), by "<appId> <path>". */
   const gateway = new Map<string, (req: Request) => Response | Promise<Response>>();
   const apps = new Map<string, StubApp>();
+  /** Rootstock's audit log (GET /v1/audit), newest first. */
+  const audit: Record<string, unknown>[] = [];
   /** App ids whose next deployments fail their smoke check. */
   const failing = new Set<string>();
   /** What each app's grant lacks for its packages (GET packages/{digest}/auth-requests, requireGrant); nothing when absent. */
@@ -247,9 +249,9 @@ export function createRootstockStub() {
       if (req.method === "DELETE") return new Response(null, { status: 204 });
       if (/^\/v1\/users\/[^/]+\/revoke$/.test(p)) return Response.json({ userId: p.split("/")[3], before: Date.now() });
       if (/^\/v1\/users\/[^/]+\/purge$/.test(p)) return Response.json({ userId: p.split("/")[3], apps: [] });
-      if (p === "/v1/audit") return Response.json({ items: [] });
+      if (p === "/v1/audit") return Response.json({ items: audit });
       return Response.json(body && typeof body === "object" ? body : {});
     },
   };
-  return { fetcher: fetcher as unknown as Fetcher, calls, apps, failing, missing, groups, refused, tenants, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
+  return { fetcher: fetcher as unknown as Fetcher, calls, apps, audit, failing, missing, groups, refused, tenants, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
 }

@@ -148,6 +148,23 @@ describe("business audit and defaults", () => {
     expect(auth).toMatch(/^Bearer ey/);
   });
 
+  it("names the app that wrote an entry of Rootstock's audit", async () => {
+    await h.installApp({ id: "acme.crm.web" });
+    await h.env.DB.prepare("UPDATE apps SET name = ? WHERE app_id = 'acme.crm.web'").bind(JSON.stringify({ "zh-CN": "客户管理", en: "CRM" })).run();
+    h.rootstock.audit.push(
+      { id: "3", occurredAt: 3, action: "deal.approve", source: "app", appId: "acme.crm.web", actor: { kind: "app", appId: "acme.crm.web", principal: "user", userId: "u1", chain: ["acme.sales.web"] } },
+      { id: "2", occurredAt: 2, action: "export.run", source: "app", appId: "acme.gone.web", actor: { kind: "app", appId: "acme.gone.web", principal: "app" } },
+      { id: "1", occurredAt: 1, action: "deployment.create", source: "admin", appId: "acme.crm.web", actor: { kind: "tenant-key" } },
+    );
+    const r = await h.request("/api/admin/audit?source=platform", { cookie: root });
+    expect(r.json.items.map((e: any) => [e.action, e.actor])).toEqual([
+      ["deployment.create", { type: "system", name: "host" }],
+      ["export.run", { type: "app", id: "acme.gone.web" }],
+      ["deal.approve", { type: "app", id: "acme.crm.web", name: { "zh-CN": "客户管理", en: "CRM" } }],
+    ]);
+    expect(r.json.items[2].chain).toEqual(["acme.sales.web"]);
+  });
+
   it("publishes preference defaults through the platform", async () => {
     let body: unknown;
     h.rootstock.gateway.set("bizsnap.platform /defaults/dashboard", async (req) => {

@@ -41,8 +41,8 @@ const winRate = (won: number, lost: number) => (won + lost ? won / (won + lost) 
 
 const api = router<Env>().get("/summary", { scope: "report.read", user: true }, async (_request, env) => {
   // For the same user: the gateway gives the CRM only what the user may do there and this app's grant allows.
-  // Before the user allows any CRM scope the gateway refuses without naming one: needs names what to ask for.
-  const res = await fromRootstock(CRM, await env.RS.app(CRM).fetch("https://crm/deals"), { needs: ["crm.read"] });
+  // A refusal that names what the user may allow becomes a permission request.
+  const res = await fromRootstock(CRM, await env.RS.app(CRM).fetch("https://crm/deals"));
   // A permission the user has not allowed yet goes back as it is: the Shell asks and retries. Any other refusal
   // (E_SCOPE_NOT_GRANTED: the administrator did not give this app the CRM's scope) is not something to ask for.
   if (res.status === 403 && requiredPermissions(await res.clone().json().catch(() => undefined))) return res;

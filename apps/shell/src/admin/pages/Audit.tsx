@@ -10,7 +10,8 @@ import type { AuditQuery, AuditRecord, AuditSource } from "../types";
 export function AuditPage() {
   const api = useAdminApi();
   const t = useAdminT();
-  const { locale } = useShell();
+  const { locale, text } = useShell();
+  const who = (r: AuditRecord) => (r.actor.name ? text(r.actor.name) : (r.actor.id ?? r.actor.type));
   const [source, setSource] = useState<AuditSource>("host");
   const [filters, setFilters] = useState<{ action: string; app: string; actor: string; from: string; to: string }>({ action: "", app: "", actor: "", from: "", to: "" });
   const [applied, setApplied] = useState(filters);
@@ -58,7 +59,7 @@ export function AuditPage() {
   const columns: DataColumn<AuditRecord>[] = [
     { id: "at", header: t("audit.at"), cell: (r) => <When at={r.at} locale={locale} />, width: "11rem" },
     { id: "action", header: t("audit.action"), cell: (r) => <span className="font-mono text-xs">{r.action}</span> },
-    { id: "actor", header: t("audit.actor"), cell: (r) => r.actor.name ?? r.actor.id ?? r.actor.type },
+    { id: "actor", header: t("audit.actor"), cell: who },
     { id: "app", header: t("audit.app"), cell: (r) => <span className="text-xs">{[r.appId, ...(r.chain ?? []).filter((c) => c !== r.appId)].filter(Boolean).join(" ← ")}</span>, hideBelow: "md" },
     { id: "target", header: t("audit.target"), cell: (r) => (r.target ? r.target.label ?? `${r.target.type} ${r.target.id}` : ""), hideBelow: "lg" },
   ];
@@ -106,7 +107,7 @@ export function AuditPage() {
           <div>
             <div className="font-mono text-xs">{r.action}</div>
             <div className="text-xs text-muted-foreground">
-              {r.actor.name ?? r.actor.id ?? r.actor.type} · <When at={r.at} locale={locale} />
+              {who(r)} · <When at={r.at} locale={locale} />
             </div>
           </div>
         )}

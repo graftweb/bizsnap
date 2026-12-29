@@ -31,14 +31,13 @@ export function needDelegation(permissions: string[], message?: string): Respons
  * refusals that name what the user may allow become a permission request with full names, so that the Shell can ask
  * the user: detail.permissions with reason consent or ceiling (the Host puts what the user allowed into the ceiling of
  * the user's token; see deniedPermissions), and E_FORBIDDEN from the other app's requireScope, with detail.missing in
- * its own scope names. A gateway before Rootstock 0.3 refuses with E_FORBIDDEN and no detail when the user allowed none
- * of the target's scopes: `needs` names them (local names of that app). Anything else, such as a missing grant (for an
- * administrator) or the gateway's reason principal (the target offers no such scope to this kind of caller), is
- * returned unchanged.
+ * its own scope names. Anything else, such as a missing grant (for an administrator), the gateway's reason principal
+ * (the target offers no such scope to this kind of caller) or E_CONTEXT_EXPIRED (env.RS used after the invocation's
+ * wall clock), is returned unchanged.
  *
- *   const res = await fromRootstock("acme.crm.web", await env.RS.app("acme.crm.web").fetch("/deals"), { needs: ["deals.read"] });
+ *   const res = await fromRootstock("acme.crm.web", await env.RS.app("acme.crm.web").fetch("/deals"));
  */
-export async function fromRootstock(appId: string, res: Response, options: { needs?: string[] } = {}): Promise<Response> {
+export async function fromRootstock(appId: string, res: Response): Promise<Response> {
   if (res.status !== 403) return res;
   let body: unknown;
   try {
@@ -51,10 +50,9 @@ export async function fromRootstock(appId: string, res: Response, options: { nee
   if (named) return needDelegation(named);
   const e = (body as { error?: { code?: unknown; detail?: { missing?: unknown; reason?: unknown } } }).error;
   if (e?.code !== "E_FORBIDDEN") return res;
-  // The other app's requireScope. Behind a gateway before Rootstock 0.3, a 0.3 SDK reports every missing scope with
-  // reason principal, so detail.missing is read whatever the reason.
-  if (isNames(e.detail?.missing)) return needDelegation(e.detail.missing.map((m) => `app:${appId}:${m}`));
-  if (e.detail?.reason === undefined && options.needs?.length) return needDelegation(options.needs.map((m) => `app:${appId}:${m}`));
+  // The other app's own refusal, in its local scope names. With reason principal (requireScope behind a gateway that
+  // took nothing away) the target offers no such scope to this kind of caller: asking the user cannot help.
+  if (isNames(e.detail?.missing) && e.detail.reason !== "principal") return needDelegation(e.detail.missing.map((m) => `app:${appId}:${m}`));
   return res;
 }
 

@@ -146,7 +146,8 @@ export interface AuditRecord {
   at: string;
   source: AuditSource;
   action: string;
-  actor: { type: "user" | "app" | "operator" | "system"; id?: string; name?: string };
+  /** name: an app's is localized. */
+  actor: { type: "user" | "app" | "operator" | "system"; id?: string; name?: Localized };
   appId?: string;
   chain?: string[];
   target?: { type: string; id: string; label?: string };

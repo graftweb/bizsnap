@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Localized } from "@bizsnap/manifest";
+import type { AuditActor } from "@graftweb/rootstock-protocol";
 import { audit } from "../audit.js";
 import type { AppEnv } from "../context.js";
 import { all, json, run } from "../db.js";
@@ -113,12 +114,41 @@ export const adminMiscRoutes = new Hono<AppEnv>()
     const cursor = c.req.query("cursor");
     if (source === "platform") {
       const page = await call((await adminClient(c.env, t)).listAudit({ limit, ...(cursor ? { before: cursor } : {}), ...(c.req.query("app") ? { appId: c.req.query("app")! } : {}), ...(c.req.query("action") ? { action: c.req.query("action")! } : {}) }));
+      // Entries an app wrote with env.RS.audit name it as the actor: shown by its name, while it is installed.
+      const writers = [...new Set(page.items.flatMap((e) => (e.actor.kind === "app" ? [e.actor.appId] : [])))];
+      const names = new Map(
+        writers.length
+          ? (await all<{ app_id: string; name: string }>(c.env.DB, `SELECT app_id, name FROM apps WHERE tenant_id = ? AND app_id IN (${writers.map(() => "?").join(", ")})`, t.id, ...writers)).map((r) => [r.app_id, json<Localized>(r.name, r.name)])
+          : [],
+      );
+      const actorOf = (a: AuditActor) => {
+        switch (a.kind) {
+          case "operator":
+            return { type: "operator" as const };
+          case "platform":
+            return { type: "system" as const, name: "rootstock" };
+          case "app": {
+            const name = names.get(a.appId);
+            return { type: "app" as const, id: a.appId, ...(name ? { name } : {}) };
+          }
+          case "tenant-key":
+            return { type: "system" as const, name: "host" };
+          case "admin-key":
+            return { type: "system" as const, name: "admin-key" };
+          default: {
+            // A kind of a newer Rootstock: a type error here until it is mapped, its name meanwhile.
+            const unknown: never = a;
+            return { type: "system" as const, name: String((unknown as { kind: string }).kind) };
+          }
+        }
+      };
       const items = [...page.items].reverse().map((e) => ({
         id: e.id,
         at: iso(e.occurredAt),
         source: "platform" as const,
         action: e.action,
-        actor: e.actor.kind === "operator" ? { type: "operator" as const } : e.actor.kind === "platform" ? { type: "system" as const, name: "rootstock" } : { type: "system" as const, name: e.actor.kind === "tenant-key" ? "host" : "admin-key" },
+        actor: actorOf(e.actor),
+        ...(e.actor.kind === "app" && e.actor.chain?.length ? { chain: e.actor.chain } : {}),
         ...(e.appId ? { appId: e.appId } : {}),
         ...(e.target ? { target: { type: "rootstock", id: e.target } } : {}),
         ...(e.detail ? { data: e.detail } : {}),
