@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createTestEnv, type TestEnv } from "@graftweb/rootstock/testing";
-import { PERMISSION_REQUIRED, permissionRequired } from "@bizsnap/sdk";
+import { PERMISSION_REQUIRED, permissionRequired } from "@bizsnap/server-sdk";
 import type { Env } from "../rootstock-env";
 import worker from "../src/worker";
 
@@ -25,18 +25,21 @@ beforeEach(async () => {
     },
   });
   await t.env.DB.prepare("UPDATE items SET owner_id = 'olga' WHERE sku = 'BRKT-01'").run();
-  await t.env.DB.prepare("INSERT INTO items (sku, name, on_hand, dept_id) VALUES ('SECRET', 'Prototype', 1, 'rnd')").run();
+  await t.env.DB.prepare("INSERT INTO items (sku, name, on_hand, org_unit) VALUES ('SECRET', 'Prototype', 1, 'rnd')").run();
 });
 afterEach(() => t.close());
 
 const post = (path: string, body: unknown, principal: object = {}) => t.fetch(worker, path, { method: "POST", body: JSON.stringify(body), principal });
 const onHand = async (sku: string) => (await t.env.DB.prepare("SELECT on_hand FROM items WHERE sku = ?").bind(sku).first<{ on_hand: number }>())!.on_hand;
 
-it("lists the items of the caller's departments and the shared ones", async () => {
-  const skus = async (deptIds: string[]) => ((await (await t.fetch(worker, "/items", { principal: { claims: { deptIds } } })).json()) as { items: { sku: string }[] }).items.map((i) => i.sku);
+// What the Host signs for a user (@bizsnap/server-sdk BizSnapClaims).
+const claims = (orgUnits: string[]) => ({ name: "Alice", roles: [], locale: "en", tz: "UTC", orgUnits });
+
+it("lists the items of the caller's organization units and the shared ones", async () => {
+  const skus = async (orgUnits: string[]) => ((await (await t.fetch(worker, "/items", { principal: { claims: claims(orgUnits) } })).json()) as { items: { sku: string }[] }).items.map((i) => i.sku);
   expect(await skus([])).toEqual(["BOLT-M8", "BRKT-01", "NUT-M8"]);
   expect(await skus(["rnd"])).toContain("SECRET");
-  expect((await t.fetch(worker, "/items/SECRET", { principal: { claims: { deptIds: ["sales"] } } })).status).toBe(404);
+  expect((await t.fetch(worker, "/items/SECRET", { principal: { claims: claims(["sales"]) } })).status).toBe(404);
 });
 
 it("adjusts stock, records the movement and audits it", async () => {
@@ -71,10 +74,6 @@ it("asks for the user's permission before notifying for them", async () => {
   const res = await post("/items/BRKT-01/restock-request", {});
   expect(res.status).toBe(403);
   expect(await res.json()).toMatchObject({ error: { code: PERMISSION_REQUIRED, permissions: ["app:bizsnap.platform:notify.send"] } });
-
-  // The gateway's refusal names the platform's scope locally.
-  notifyAnswer = Response.json({ error: { code: "E_FORBIDDEN", message: "needs notify.send", detail: { missing: ["notify.send"] } } }, { status: 403 });
-  expect(await (await post("/items/BRKT-01/restock-request", {})).json()).toMatchObject({ error: { permissions: ["app:bizsnap.platform:notify.send"] } });
 
   // Not in the administrator's grant: the user cannot allow it.
   notifyAnswer = Response.json({ error: { code: "E_SCOPE_NOT_GRANTED", message: "not granted" } }, { status: 403 });

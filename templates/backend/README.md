@@ -16,18 +16,17 @@ With `npm run dev` running, `curl localhost:8788/apps/example.stock.api/items` c
 |---|---|
 | `bizsnap.json` | the package: the backend, the platform permissions it asks users for (`delegated`, with the reasons people are shown), the scopes other packages may be given (`exports`), suggested roles |
 | `rootstock.json` | the backend's manifest: its SQL database, its scopes and who may hold them, the permissions it may use for users (`auth.requests.delegate`) |
-| `src/worker.ts` | the routes, each with the scope it needs |
-| `src/claims.ts` | the claims the Host signs for each user (`roles`, `deptIds` …), read with their types checked |
-| `src/platform.ts` | notifications and business audit through the platform app, and the answer that makes the Shell ask the user for a missing permission |
+| `src/worker.ts` | the routes, each with the scope it needs; notifications and audit through [`@bizsnap/server-sdk`](../../packages/server-sdk) |
 | `migrations/` | SQL migrations, applied in order; add a new one rather than editing an applied one (`0002_sample.sql` only adds sample rows) |
 | `test/` | unit tests (`@graftweb/rootstock/testing`), with a stand-in for the platform app |
 
 Things to keep when you change it:
 
-- **Who the caller is comes from `ctx.principal`**, which the gateway computed: `userId`, `appId` (the app that calls), `scopes`, and the Host's `claims`. Never take a user id from the request. Rows a user may not see are filtered in SQL (here: `claims.deptIds`).
+- **Who the caller is comes from `ctx.principal`**, which the gateway computed: `userId`, `appId` (the app that calls), `scopes`, and the Host's `claims`. Never take a user id from the request. `claimsOf(ctx)` of `@bizsnap/server-sdk` reads the claims with their types checked. Rows a user may not see are filtered in SQL (here: `claims.orgUnits`).
 - **Rules that must hold under concurrency go in the database.** `on_hand` has `CHECK (on_hand >= 0)`; a reservation's updates and movements are one `batch`, which the CHECK fails as a whole. Reading the stock first and then writing would let two orders take the same last item.
 - **Retries are safe.** A reservation is keyed by the caller's `ref`: the same order reserving twice changes nothing.
-- **Permissions for users are asked, not assumed.** When the user has not allowed a delegated permission yet, the platform answers `403 BIZSNAP_PERMISSION_REQUIRED` (or the gateway `E_FORBIDDEN` with the missing scopes); `answerPermissions` passes it on as `403 BIZSNAP_PERMISSION_REQUIRED`, and the Shell asks the user and retries the call. `E_SCOPE_NOT_GRANTED` is different: the administrator's grant lacks the permission, which no dialog can give; the route answers `502 PLATFORM_FAILED` and logs it. Only do that before changing anything (as `/restock-request` does), or the retry repeats the change. Notifications and audit records after a change are sent with `ctx.waitUntil` and only logged when they fail.
+- **Permissions for users are asked, not assumed.** When the user has not allowed a delegated permission yet, the platform answers `403 BIZSNAP_PERMISSION_REQUIRED`; `platform(env)` throws `PermissionRequiredError`, whose `toResponse()` passes it on to the front end, and the Shell asks the user and retries the call. So a route may ask only before it changes anything (as `/restock-request` does), or the retry repeats the change. Notifications and audit records after a change are sent with `ctx.waitUntil` and only logged when they fail.
+- **Some refusals no dialog can fix.** `E_SCOPE_NOT_GRANTED` means the administrator's grant lacks the permission: the route answers `502 PLATFORM_FAILED` and logs it.
 - **Business errors have codes of their own** (`STOCK_SHORT`, `NO_OWNER`) in Rootstock's error shape, so that front ends can show a message for each.
 
 See the [integration guide](../../docs/guide) for identity, permissions and the platform services.
