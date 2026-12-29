@@ -142,8 +142,13 @@ const api = router<Env>()
     const limit = limitOf(url, 100);
     const unread = url.searchParams.get("unread") === "1" || url.searchParams.get("unread") === "true";
     const cursor = Number(url.searchParams.get("cursor")) || Number.MAX_SAFE_INTEGER;
-    const { results } = await env.DB.prepare(`SELECT * FROM notifications WHERE user_id = ? AND created_at < ?${unread ? " AND read_at IS NULL" : ""} ORDER BY created_at DESC, id LIMIT ?`).bind(userId, cursor, limit + 1).all<NotificationRow>();
-    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL").bind(userId).first<number>("n");
+    // One round trip to the database for both.
+    const [list, unreadCount] = await env.DB.batch([
+      env.DB.prepare(`SELECT * FROM notifications WHERE user_id = ? AND created_at < ?${unread ? " AND read_at IS NULL" : ""} ORDER BY created_at DESC, id LIMIT ?`).bind(userId, cursor, limit + 1),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL").bind(userId),
+    ]);
+    const results = list!.results as unknown as NotificationRow[];
+    const count = (unreadCount!.results[0] as { n: number } | undefined)?.n;
     const page = results.slice(0, limit);
     return Response.json({ items: page.map(notificationOut), unread: count ?? 0, ...(results.length > limit ? { cursor: String(page[page.length - 1]!.created_at) } : {}) });
   })
