@@ -9,7 +9,7 @@
  * together in one deployment group: all or none.
  */
 import { packageDigest } from "@graftweb/rootstock-protocol";
-import type { AppGrant, DeploymentGroup } from "@graftweb/rootstock-protocol";
+import type { AppGrant, DeploymentGroup, DeploymentGroupItemRequest } from "@graftweb/rootstock-protocol";
 import { RootstockApiError } from "@graftweb/rootstock-host";
 import { unpack, type CheckedApp } from "@bizsnap/manifest";
 import type { Env } from "../env.js";
@@ -96,7 +96,8 @@ export function stepsFor(kind: JobKind, target: CheckedApp[], current: CheckedAp
   if (kind === "rollback") for (const id of ids) out.push(s("grant", id), s("resources", id), s("rollback", id));
   else if (ids.length === 1) out.push(s("resources", ids[0]), s("deploy", ids[0]));
   else if (ids.length > 1) {
-    for (const id of ids) out.push(s("grant", id), s("resources", id), s("upload", id));
+    // The group writes each backend's grant right before the switch.
+    for (const id of ids) out.push(s("resources", id), s("upload", id));
     out.push(s("switch"));
   }
   for (const id of removed) out.push(s("remove", id));
@@ -247,25 +248,24 @@ async function doStep(r: Run, step: Step): Promise<boolean> {
     case "upload": {
       const { zip, digest } = await backendPackage(r, id);
       await admin.putPackage(id, digest, zip as Uint8Array<ArrayBuffer>);
-      // Decided before anything switches: a grant that lacks what the package needs fails the job here.
-      if (grantsAll(r, id)) {
-        const missing = (await admin.getPackageAuthRequests(id, digest)).missing;
-        const lacks = [...missing.app, ...missing.delegate].map((p) => `${p.resource} ${p.access.join(",")}`);
-        if (missing.offline) lacks.push("offline");
-        lacks.push(...missing.egress.map((h) => "egress " + h), ...missing.public.map((p) => "public " + p));
-        if (lacks.length) throw new HttpError(409, "E_SCOPE_NOT_GRANTED", `${id}: the grant lacks ${lacks.join("; ")}`, { appId: id, missing });
-      }
       return true;
     }
     case "switch": {
-      const items: { appId: string; digest: string; expectedActive: string | null }[] = [];
+      const items: DeploymentGroupItemRequest[] = [];
       const kept: { appId: string; deployment: string; digest: string }[] = [];
       for (const appId of backends(r.target.check.apps)) {
         const { digest } = await backendPackage(r, appId);
         const history = await historyOf(admin, appId);
         const active = history.items.find((d) => d.id === history.active);
-        if (active && active.digest === digest) kept.push({ appId, deployment: active.id, digest });
-        else items.push({ appId, digest, expectedActive: history.active });
+        const current = await admin.getGrant(appId).catch(() => undefined);
+        if (active && active.digest === digest) {
+          // The code is there already (unchanged, or a job run again): only the grant may be new.
+          await admin.putGrant(appId, grantInput(r, appId), current ? { ifMatch: current.revision } : {});
+          kept.push({ appId, deployment: active.id, digest });
+        }
+        // Rootstock checks every grant before anything begins (E_SCOPE_NOT_GRANTED, E_CONFLICT with detail.appId),
+        // writes them right before the switch and puts them back when the group fails.
+        else items.push({ appId, digest, expectedActive: history.active, grant: { ...grantInput(r, appId), ifMatch: current?.revision ?? 0 }, requireGrant: grantsAll(r, appId) });
       }
       if (items.length) {
         let group = step.group ? await admin.getDeploymentGroup(step.group) : await admin.deployGroup({ items });

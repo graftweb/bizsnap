@@ -401,7 +401,7 @@ interface InstallJob {
 - 同一租户同一时刻只能有一个安装任务（`409 E_CONFLICT`）。任务在后台执行，Shell 轮询 `GET /api/admin/jobs/{id}`（建议间隔 1 s）。
 - 执行顺序（`InstallJob.steps`）：
   - 只有一个后端：`resources`（配额）→ `deploy`（`putPackage`，再 `deploy({ grant, requireGrant })`：授权在切换前一刻写入，缺少包申请的任何一项时返回 `E_SCOPE_NOT_GRANTED`，不切换）。
-  - 多个后端：每个后端依次 `grant` → `resources` → `upload`（`putPackage`，再用 `GET …/packages/{digest}/auth-requests` 核对授权，缺项时返回 `409 E_SCOPE_NOT_GRANTED`，`detail.missing`），全部就绪后 `switch`：在一个 Rootstock 部署组里同时迁移、冒烟检查、切换，要么全部切换，要么都不切换。
+  - 多个后端：每个后端依次 `resources` → `upload`（`putPackage`），全部就绪后 `switch`：在一个 Rootstock 部署组里同时迁移、冒烟检查、切换，要么全部切换，要么都不切换。组的每一项带上该后端的授权（`grant`，`ifMatch` 为读到的版本）和 `requireGrant`：Rootstock 在开始之前核对所有授权（缺项时 `409 E_SCOPE_NOT_GRANTED`，`detail.missing`；授权已被改动时 `409 E_CONFLICT`；都带 `detail.appId`），切换前写入，组失败时全部复原。代码没有变化的后端不进组，只更新授权。
   - 回滚任务：每个后端 `grant` → `resources` → `rollback`。
   - 之后移除新版本不再包含的后端（`remove`），最后 `catalog`：发布前端、写入目录，`catalog.revision` 加 1，推送 `catalog.changed`。
   - 只有管理员批准了某个后端的全部 `needsApproval` 项时才核对它的授权（`requireGrant`）。

@@ -199,17 +199,23 @@ export function createRootstockStub() {
         }
       }
       if (p === "/v1/deployment-groups" && req.method === "POST") {
-        const items = (body as { items: { appId: string; digest: string; expectedActive?: string | null }[] }).items;
+        const items = (body as { items: { appId: string; digest: string; expectedActive?: string | null; grant?: Record<string, unknown> & { ifMatch?: number }; requireGrant?: boolean }[] }).items;
         for (const it of items) {
           const x = apps.get(it.appId);
           if (!x?.packages.has(it.digest)) return error(404, "E_NOT_FOUND", "no such package");
           if (it.expectedActive !== undefined && it.expectedActive !== x.active) return error(409, "E_CONFLICT");
+          if (it.grant && (it.grant.ifMatch ?? 0) !== (x.grant?.revision ?? 0)) return error(409, "E_CONFLICT", "the grant changed", { appId: it.appId });
+          if (it.requireGrant && lacks(it.appId)) return error(409, "E_SCOPE_NOT_GRANTED", "the grant lacks what the package asks for", { appId: it.appId, missing: missing.get(it.appId) });
         }
         const g: StubGroup = { id: "grp" + ++n, status: "active", createdAt: Date.now(), items: [], before: {} };
         const bad = items.find((it) => failing.has(it.appId));
         for (const it of items) {
           const x = app(it.appId);
           g.before[it.appId] = x.active;
+          if (!bad && it.grant) {
+            const { ifMatch: _, ...grant } = it.grant;
+            x.grant = { ...grant, appId: it.appId, grantId: "g-" + it.appId, revision: (x.grant?.revision ?? 0) + 1 };
+          }
           const dep: StubDeployment = { id: "d" + ++n, appId: it.appId, digest: it.digest, version: "x", schemaVersion: 1, status: bad ? "failed" : "active", createdAt: Date.now() };
           if (!bad) activate(x, dep);
           x.deployments.push(dep);
