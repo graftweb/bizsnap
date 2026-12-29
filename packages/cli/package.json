@@ -8,6 +8,8 @@
     "url": "git+https://github.com/graftweb/bizsnap.git",
     "directory": "packages/cli"
   },
+  "homepage": "https://github.com/graftweb/bizsnap/tree/main/packages/cli#readme",
+  "bugs": "https://github.com/graftweb/bizsnap/issues",
   "type": "module",
   "bin": {
     "bizsnap": "bin/bizsnap.js"
@@ -30,5 +32,11 @@
   },
   "dependencies": {
     "@bizsnap/manifest": "0.0.0"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

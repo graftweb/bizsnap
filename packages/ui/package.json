@@ -8,6 +8,8 @@
     "url": "git+https://github.com/graftweb/bizsnap.git",
     "directory": "packages/ui"
   },
+  "homepage": "https://github.com/graftweb/bizsnap/tree/main/packages/ui#readme",
+  "bugs": "https://github.com/graftweb/bizsnap/issues",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -72,5 +74,11 @@
     "@types/react-dom": "^19.2.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

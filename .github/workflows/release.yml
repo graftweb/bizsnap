@@ -1,0 +1,79 @@
+name: Release
+# A tag vX.Y.Z builds and checks every npm package (scripts/release/build-assets.sh: versions, build, type check,
+# unit tests, the tarballs, a trial app made from them) and makes a GitHub release with the tarballs and SHA256SUMS.
+# npm publishing is publish.yml, by hand, after the release (CONTRIBUTING.md, "Releases").
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (X.Y.Z or X.Y.Z-rc.N); the assets are kept as a workflow artifact"
+        required: true
+
+permissions: {}
+
+jobs:
+  # Builds and checks everything with read access only; the release job, which may write, only uploads the result.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: v
+        name: Version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then tag="$GITHUB_REF_NAME"; else tag="v$INPUT_VERSION"; fi
+          version="${tag#v}"
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "bad version $version"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the assets
+        run: scripts/release/build-assets.sh "${{ steps.v.outputs.version }}" dist/release
+      - name: npm publish (dry run)
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          for f in $(node -e 'import("./scripts/release/packages.mjs").then(m => console.log(m.PACKAGES.map(p => m.tarball(p.name, process.env.VERSION)).join(" ")))'); do
+            npm publish "./dist/release/$f" --access public --dry-run
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bizsnap-release-${{ steps.v.outputs.version }}
+          path: dist/release/
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # gh release create
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bizsnap-release-${{ needs.build.outputs.version }}
+          path: dist/release/
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          pre=""
+          [ "$PRERELEASE" = true ] && pre=--prerelease
+          gh release create "$TAG" dist/release/*.tgz dist/release/release.json dist/release/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "BizSnap $TAG" --generate-notes ${pre:+"$pre"}
