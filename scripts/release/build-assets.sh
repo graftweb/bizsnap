@@ -30,6 +30,7 @@ for f in "$out"/bizsnap-*-"$version".tgz; do
 done
 tar -tzf "$out/bizsnap-manifest-$version.tgz" | grep -qx package/schema/bizsnap.v1.json || { echo "no schema/bizsnap.v1.json in @bizsnap/manifest"; exit 1; }
 tar -tzf "$out/bizsnap-cli-$version.tgz" | grep -qx package/templates/fullstack/bizsnap.json || { echo "no templates in @bizsnap/cli"; exit 1; }
+tar -tzf "$out/bizsnap-cli-$version.tgz" | grep -qx package/bin/bizsnap.js || { echo "no bin/bizsnap.js in @bizsnap/cli"; exit 1; }
 
 node scripts/release/consumer.mjs "$version" "$out"
 
