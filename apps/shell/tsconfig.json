@@ -10,5 +10,5 @@
       "@bizsnap/sdk": ["../../packages/sdk/src/index.ts"]
     }
   },
-  "include": ["src", "test", "e2e", "dev", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "test", "e2e", "e2e-stack", "dev", "vite.config.ts", "playwright.config.ts", "playwright.stack.config.ts"]
 }
