@@ -2,7 +2,8 @@
 /*
  * An end-to-end check of a running host Worker, with a tenant of its own that it removes again:
  * create the tenant (operator key) → sign in → upload and install the fullstack template → read the catalog and
- * download the front end → call the backend through Rootstock → uninstall → delete the tenant.
+ * download the front end → call the backend through Rootstock → have the platform app push a notification
+ * through the host (Rootstock → /host/v1 → live event) → uninstall → delete the tenant.
  *
  *   npm run smoke -- --env <name>      a deployment of scripts/deploy.mjs (same settings), OPERATOR_KEY from the environment
  *   npm run smoke -- --dev             the stack of npm run dev:full (its operator key is in .dev/keys.json)
@@ -65,6 +66,7 @@ const base = tenantUrl(tenant);
 const origin = new URL(base).origin;
 const op = { authorization: "Bearer " + operatorKey };
 let cookie = "";
+let userId = "";
 
 /** A call of the tenant's API as the signed-in administrator. */
 function api(path, init = {}) {
@@ -125,7 +127,7 @@ const ok = await steps([
   }],
   ["sign in", async () => {
     const r = await api("/api/auth/login", { method: "POST", json: { login: admin.login, password: admin.password } });
-    expectStatus(r, 200);
+    userId = expectStatus(r, 200).user.id;
     cookie = /(?:__Host-)?bizsnap_session=[^;]+/.exec(r.headers.get("set-cookie") ?? "")?.[0] ?? "";
     if (!cookie) throw new Error("no session cookie");
   }],
@@ -154,6 +156,35 @@ const ok = await steps([
     const body = expectStatus(r, 200);
     if (!Array.isArray(body.items)) throw new Error("unexpected answer: " + r.text.slice(0, 200));
     return body.items.length + " item(s)";
+  }],
+  // The other direction: the platform app calls the host (/host/v1/push), which sends the event to this session.
+  ["Rootstock → host: a notification arrives live", async () => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 20_000);
+    try {
+      const events = await fetch(base + "/api/events", { headers: { cookie, ...(header ? { "x-bizsnap-tenant": tenant } : {}) }, signal: abort.signal });
+      if (events.status !== 200 || !events.body) throw new Error("GET /api/events: HTTP " + events.status);
+      const reader = events.body.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      while (!text.includes(": connected")) text += decoder.decode((await reader.read()).value ?? new Uint8Array());
+      const title = "smoke " + tenant;
+      const tok = expectStatus(await api("/api/rootstock-token", { method: "POST", json: { target: "bizsnap.platform" } }), 200);
+      const sent = await request(`${tok.gateway.replace(/\/+$/, "")}/bizsnap.platform/notify`, { method: "POST", headers: { authorization: "Bearer " + tok.access_token, "content-type": "application/json" }, body: JSON.stringify({ to: [userId], title }) });
+      expectStatus(sent, 202);
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error("the event stream ended");
+        text += decoder.decode(value);
+        if (text.includes("event: notification") && text.includes(title)) break;
+      }
+      await reader.cancel();
+    } catch (e) {
+      if (abort.signal.aborted) throw new Error("no notification within 20 s: Rootstock could not reach the host's /host/v1 (see DEPLOY.md: Host and Rootstock in one Cloudflare account)");
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }],
   ["uninstall", async () => {
     const job = expectStatus(await api(`/api/admin/packages/${pkg.manifest.id}?purge=true`, { method: "DELETE" }), 202);
