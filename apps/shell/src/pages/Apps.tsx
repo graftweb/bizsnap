@@ -1,10 +1,9 @@
+import { Button, Input } from "@bizsnap/ui/components";
+import { Tip } from "../components/tip";
 import { PinIcon, PinOffIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { IndexedShortcut } from "../catalog";
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { Tip } from "../components/ui/tooltip";
 import { AppIcon } from "../layout/AppIcon";
 import { Page } from "../layout/AppLayout";
 import { useShell } from "../shell/context";

@@ -41,7 +41,8 @@ export function shellPolicy(index: () => CatalogIndex): ShellPolicy {
     canSubscribe(subscriber, source) {
       if (subscriber.kind === "host") return true;
       const from = typeof source === "string" ? source : source.kind === "host" ? "host" : source.appId;
-      if (from === "host" || from === "*") return true;
+      // Graft asks again for every emission with the concrete emitter, so a wildcard needs no answer here.
+      if (from === "host") return true;
       return appMayReach(index(), subscriber.appId, from);
     },
   };

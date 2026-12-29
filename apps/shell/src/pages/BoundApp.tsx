@@ -1,11 +1,10 @@
+import { Button, Skeleton } from "@bizsnap/ui/components";
 import type { AppInstance } from "@graftweb/host";
 import { GraftApp, useHostHistoryAdapter } from "@graftweb/react/host";
 import { AlertTriangleIcon } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { matchRoute, type IndexedRoute } from "../catalog";
-import { Button } from "../components/ui/button";
-import { Skeleton } from "../components/ui/skeleton";
 import { useAppStatus, useShell } from "../shell/context";
 import { NotFound } from "./NotFound";
 

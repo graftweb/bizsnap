@@ -1,3 +1,4 @@
+import { TooltipProvider } from "@bizsnap/ui/components";
 import type { Localized } from "@bizsnap/manifest";
 import { Perm, type ShortcutInfo, type ToastOptions } from "@bizsnap/sdk";
 import type { GraftHost } from "@graftweb/host";
@@ -9,8 +10,7 @@ import { toast } from "sonner";
 import { ApiError } from "../api/http";
 import { DEFAULT_PREFS, type Catalog, type Prefs, type Session, type ShellApi } from "../api/types";
 import { EMPTY_INDEX, indexCatalog, matchRoute, type CatalogIndex } from "../catalog";
-import { Toaster } from "../components/ui/sonner";
-import { TooltipProvider } from "../components/ui/tooltip";
+import { Toaster } from "../components/toaster";
 import { AuditSink } from "../graft/audit";
 import { syncCatalog, type SyncAction } from "../graft/catalog-sync";
 import { exposeShellContracts, type WidgetFrame } from "../graft/contracts";

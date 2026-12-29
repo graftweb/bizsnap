@@ -1,8 +1,8 @@
+import { Button } from "@bizsnap/ui/components";
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { AppPermissions, ThemePreference } from "../api/types";
-import { Button } from "../components/ui/button";
 import { LOCALES } from "../i18n";
 import { Page } from "../layout/AppLayout";
 import { cn } from "../lib/utils";
