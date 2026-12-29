@@ -7,6 +7,7 @@ import { HttpError, invalid, unauthenticated } from "../errors.js";
 import { isAdmin, jsonBody, loadUser } from "../middleware.js";
 import { iso, tenantInfo, userInfo, userPermissions, userRoles, type UserRow } from "../model.js";
 import { endSession, endUserSessions, startSession, currentSession } from "../session.js";
+import { endLive } from "../hub/publish.js";
 import { MIN_PASSWORD, object, str } from "../validate.js";
 
 const MAX_FAILURES = 5;
@@ -67,7 +68,10 @@ export const authRoutes = new Hono<AppEnv>()
   })
   .post("/logout", async (c) => {
     const s = await currentSession(c, c.get("tenant").id);
-    if (s) await endSession(c, s.token_hash);
+    if (s) {
+      await endSession(c, s.token_hash);
+      await endLive(c.env, s.tenant_id, { sessions: [s.token_hash] }, "logout");
+    }
     return c.body(null, 204);
   })
   .get("/session", async (c) => {
@@ -85,7 +89,8 @@ export const authRoutes = new Hono<AppEnv>()
     if (!(await verifyPassword(current, u.password_hash))) throw unauthenticated("the current password is wrong");
     if (current === next) throw invalid("the new password must differ from the current one", [{ path: "next", message: "same as current" }]);
     await run(c.env.DB, "UPDATE users SET password_hash = ?, must_change_password = 0, revision = revision + 1 WHERE tenant_id = ? AND id = ?", await hashPassword(next), t.id, u.id);
-    await endUserSessions(c.env.DB, t.id, u.id, c.get("sessionHash"));
+    const ended = await endUserSessions(c.env.DB, t.id, u.id, c.get("sessionHash"));
+    if (ended.length) await endLive(c.env, t.id, { sessions: ended }, "password");
     await audit(c, t.id, { action: "user.password.change", target: { type: "user", id: u.id, label: u.name } });
     return c.body(null, 204);
   });

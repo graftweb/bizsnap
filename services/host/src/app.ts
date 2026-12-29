@@ -6,6 +6,10 @@ import { adminAppRoutes } from "./routes/admin-apps.js";
 import { adminMiscRoutes } from "./routes/admin-misc.js";
 import { adminJobRoutes, adminPackageRoutes } from "./routes/admin-packages.js";
 import { catalogRoutes } from "./routes/catalog.js";
+import { eventRoutes } from "./routes/events.js";
+import { hostApiRoutes } from "./routes/host-api.js";
+import { adminOrgRoutes } from "./routes/admin-org.js";
+import type { PlatformPackage } from "./platform.js";
 import { adminRoleRoutes } from "./routes/admin-roles.js";
 import { adminUserRoutes } from "./routes/admin-users.js";
 import { authRoutes } from "./routes/auth.js";
@@ -14,8 +18,13 @@ import { operatorRoutes } from "./routes/operator.js";
 import { permissionRoutes } from "./routes/permissions.js";
 import { tokenRoutes } from "./routes/token.js";
 
-/** The host backend's HTTP API (/api). */
-export function createApp() {
+export interface AppOptions {
+  /** The platform app's .rootstock, deployed to every new tenant. */
+  platformPackage?: PlatformPackage;
+}
+
+/** The host backend's HTTP API (/api), and the host API for apps (/host/v1). */
+export function createApp(options: AppOptions = {}) {
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
     c.set("requestId", crypto.randomUUID());
@@ -29,7 +38,8 @@ export function createApp() {
   });
   app.notFound((c) => errorResponse(notFound("no such endpoint"), c.get("requestId")));
 
-  app.route("/api/operator", operatorRoutes);
+  app.route("/api/operator", operatorRoutes(options.platformPackage));
+  app.route("/host/v1", hostApiRoutes);
 
   const api = new Hono<AppEnv>();
   api.use("*", tenant, csrf);
@@ -43,6 +53,8 @@ export function createApp() {
   api.route("/admin/jobs", adminJobRoutes);
   api.route("/admin/apps", adminAppRoutes);
   api.route("/catalog", catalogRoutes);
+  api.route("/events", eventRoutes);
+  api.route("/admin/org-units", adminOrgRoutes);
   api.route("/admin", adminMiscRoutes);
   app.route("/api", api);
   return app;

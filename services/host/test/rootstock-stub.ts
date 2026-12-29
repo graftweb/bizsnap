@@ -34,6 +34,10 @@ const error = (status: number, code: string, message = code) => Response.json({ 
 
 export function createRootstockStub() {
   const calls: StubCall[] = [];
+  /** Rootstock's published keys (GET /.well-known/jwks.json). */
+  const jwks: { keys: unknown[] } = { keys: [] };
+  /** Answers for app paths on the gateway (/<tenant>/<appId>/…), by "<appId> <path>". */
+  const gateway = new Map<string, (req: Request) => Response | Promise<Response>>();
   const apps = new Map<string, StubApp>();
   /** App ids whose next deployments fail their smoke check. */
   const failing = new Set<string>();
@@ -54,6 +58,12 @@ export function createRootstockStub() {
       if (type.includes("x-www-form-urlencoded")) body = Object.fromEntries(new URLSearchParams(text));
       calls.push({ method: req.method, path: url.pathname, body });
       const p = url.pathname;
+      if (p === "/.well-known/jwks.json") return Response.json(jwks);
+      const g = /^\/[a-z0-9-]+\/([^/]+)(\/.*)$/.exec(p);
+      if (g && !p.startsWith("/v1/")) {
+        const h = gateway.get(`${g[1]} ${g[2]}`);
+        return h ? h(new Request(req.url, { method: req.method, headers: req.headers, ...(text ? { body: text } : {}) })) : error(404, "E_NOT_FOUND");
+      }
       if (p === "/v1/token") {
         const form = body as Record<string, string>;
         const assertion = decodeJwt(form.subject_token!);
@@ -132,5 +142,5 @@ export function createRootstockStub() {
       return Response.json(body && typeof body === "object" ? body : {});
     },
   };
-  return { fetcher: fetcher as unknown as Fetcher, calls, apps, failing, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
+  return { fetcher: fetcher as unknown as Fetcher, calls, apps, failing, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
 }

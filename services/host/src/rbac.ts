@@ -15,6 +15,12 @@ export const BASE_PERMISSIONS: readonly string[] = [
   `app:${PLATFORM_APP}:audit.write`,
 ];
 
+/**
+ * Delegated permissions every app has for every user, without asking: low risk, and the platform records who acted
+ * from the gateway's principal. The installer puts them in every app's grant.
+ */
+export const IMPLICIT_DELEGATION: readonly string[] = [`app:${PLATFORM_APP}:audit.write`];
+
 /** The permission of the admin pages and the admin API. Never declared to Rootstock. */
 export const ADMIN_PERMISSION = "host:admin";
 
@@ -113,7 +119,11 @@ export function ceiling(input: CeilingInput): string[] {
   const actor = input.azp ?? input.target;
   const family = [actor, ...(input.packageApps ?? [])];
   const own = family.includes(input.target) ? family.flatMap((id) => forApp(roles, id)) : [];
-  return compress([...own, ...effectiveDelegation(input.rbac, input.delegation)]);
+  const granted = [...own, ...effectiveDelegation(input.rbac, input.delegation)];
+  // The implicit delegation rides along; on its own it does not make a token.
+  if (granted.length === 0) return [];
+  const implicit = actor === PLATFORM_APP ? [] : IMPLICIT_DELEGATION.flatMap((p) => meet(p, roles));
+  return compress([...granted, ...implicit]);
 }
 
 /**
@@ -123,6 +133,7 @@ export function ceiling(input: CeilingInput): string[] {
 export function hasPermission(rbac: readonly string[], appId: string, permission: string, d: DelegationState, packageApps: readonly string[] = []): boolean {
   const parsed = parsePermission(permission);
   if (parsed?.kind === "app" && (parsed.appId === appId || packageApps.includes(parsed.appId))) return allows([...rbac, ...BASE_PERMISSIONS], permission);
+  if (allows(IMPLICIT_DELEGATION, permission)) return allows([...rbac, ...BASE_PERMISSIONS], permission);
   return allows(effectiveDelegation(rbac, d), permission);
 }
 

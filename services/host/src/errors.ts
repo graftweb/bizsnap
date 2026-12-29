@@ -6,6 +6,8 @@ export class HttpError extends Error {
     message: string,
     readonly detail?: Record<string, unknown>,
     readonly headers?: Record<string, string>,
+    /** Fields of the error object besides code, message and detail (a permission request's permissions). */
+    readonly extra?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -18,6 +20,6 @@ export const conflict = (message: string, detail?: Record<string, unknown>) => n
 export const invalid = (message: string, issues?: { path: string; message: string }[]) => new HttpError(400, "E_INVALID", message, issues ? { issues } : undefined);
 
 export function errorResponse(e: HttpError, requestId?: string): Response {
-  const body = { error: { code: e.code, message: e.message, ...(e.detail ? { detail: e.detail } : {}), ...(requestId ? { requestId } : {}) } };
+  const body = { error: { code: e.code, message: e.message, ...(e.extra ?? {}), ...(e.detail ? { detail: e.detail } : {}), ...(requestId ? { requestId } : {}) } };
   return Response.json(body, { status: e.status, headers: e.headers ?? {} });
 }

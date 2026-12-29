@@ -5,6 +5,8 @@ export interface Env {
   PACKAGES: R2Bucket;
   /** One object per tenant that runs install jobs (alarms); without it jobs run after the response. */
   INSTALLER?: DurableObjectNamespace;
+  /** One object per tenant that holds its sessions' live event streams (SSE); without it there are no live events. */
+  HUB?: DurableObjectNamespace;
   /** "subdomain": the tenant is the first label of <tenant>.<BASE_DOMAIN>; "single": always DEFAULT_TENANT; "header": X-BizSnap-Tenant or DEFAULT_TENANT (development). */
   TENANT_MODE: "subdomain" | "single" | "header";
   BASE_DOMAIN?: string;

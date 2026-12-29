@@ -5,7 +5,8 @@ import { hashPassword, newId, seal } from "../crypto.js";
 import { all, first, stmt } from "../db.js";
 import { HttpError, conflict, notFound, unauthenticated } from "../errors.js";
 import { jsonBody } from "../middleware.js";
-import { DEFAULT_SETTINGS, iso, tenantInfo, type TenantRow } from "../model.js";
+import { DEFAULT_SETTINGS, getTenantRow, iso, tenantInfo, type TenantRow } from "../model.js";
+import { installPlatform, type PlatformPackage } from "../platform.js";
 import { ADMIN_PERMISSION } from "../rbac.js";
 import { adminClient, call, dropClients, HOST_SCOPES, issuerOf, operatorClient } from "../rootstock.js";
 import { publicOrigin } from "../tenant.js";
@@ -25,7 +26,7 @@ const BUILTIN_ROLES = [
   { id: "member", name: { "zh-CN": "成员", en: "Member" }, permissions: [] as string[] },
 ];
 
-export const operatorRoutes = new Hono<AppEnv>()
+export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<AppEnv>()
   .use("*", async (c, next) => {
     const m = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "");
     if (!c.env.OPERATOR_KEY || !m || !sameKey(m[1]!, c.env.OPERATOR_KEY)) throw unauthenticated("the operator key is required");
@@ -71,7 +72,21 @@ export const operatorRoutes = new Hono<AppEnv>()
       dropClients(id);
       throw e;
     }
-    return c.json(tenantInfo(row), 201);
+    // The platform app last: when it fails the tenant still works, and POST …/platform deploys it again.
+    let platform: Record<string, unknown> | undefined;
+    if (platformPackage) {
+      platform = await installPlatform(c.env, row, await platformPackage()).then(
+        (p) => ({ installed: true, ...p }),
+        (e) => ({ installed: false, error: (e as Error).message }),
+      );
+    }
+    return c.json({ ...tenantInfo(row), ...(platform ? { platform } : {}) }, 201);
+  })
+  .post("/tenants/:id/platform", async (c) => {
+    const t = await getTenantRow(c.env.DB, c.req.param("id"));
+    if (!t) throw notFound("no such tenant");
+    if (!platformPackage) throw new HttpError(501, "E_UNSUPPORTED", "this build has no platform package");
+    return c.json(await installPlatform(c.env, t, await platformPackage()));
   })
   .get("/tenants", async (c) => {
     const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50));
