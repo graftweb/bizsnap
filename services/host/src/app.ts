@@ -38,7 +38,11 @@ export function createApp(options: AppOptions = {}) {
     if (!c.res.headers.has("server-timing")) c.header("server-timing", `app;dur=${Date.now() - started}`);
   });
   app.onError((err, c) => {
-    if (err instanceof HttpError) return errorResponse(err, c.get("requestId"));
+    if (err instanceof HttpError) {
+      // A failure of the host or of Rootstock (with the gateway's request id in the detail), to look up later.
+      if (err.status >= 500) console.error("failed", c.get("requestId"), c.req.method, c.req.path, err.status, err.code, err.message, JSON.stringify(err.detail ?? {}));
+      return errorResponse(err, c.get("requestId"));
+    }
     const transient = isTransient(err);
     console.error(transient ? "d1 unavailable" : "unhandled", c.get("requestId"), err);
     if (transient) return errorResponse(new HttpError(503, "E_UNAVAILABLE", "the database is briefly unavailable, try again", undefined, { "retry-after": "1" }), c.get("requestId"));

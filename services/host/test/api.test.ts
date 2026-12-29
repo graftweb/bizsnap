@@ -212,6 +212,22 @@ describe("tokens and permissions", () => {
     expect((a.claims as { roles: string[] }).roles).toEqual(["crm.user", "member"]);
   });
 
+  it("asks Rootstock again once after a 5xx", async () => {
+    const tokenCalls = () => h.rootstock.calls.filter((x) => x.path === "/v1/token").length;
+    let before = tokenCalls();
+    h.rootstock.refusedOnce.add("POST /v1/token");
+    expect((await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob })).status).toBe(200);
+    expect(tokenCalls() - before).toBe(2);
+    before = tokenCalls();
+    h.rootstock.refused.add("POST /v1/token");
+    // Another target: the token client keeps the token it just got.
+    const r = await h.request("/api/rootstock-token", { body: { target: "bizsnap.platform" }, cookie: bob });
+    h.rootstock.refused.delete("POST /v1/token");
+    expect(r.status).toBe(502);
+    expect(r.json.error).toMatchObject({ code: "E_UPSTREAM", detail: { code: "E_INTERNAL", status: 500 } });
+    expect(tokenCalls() - before).toBe(2);
+  });
+
   it("refuses apps the user has no function of", async () => {
     const r = await h.request("/api/rootstock-token", { body: { target: "acme.md.web" }, cookie: bob });
     expect(r.status).toBe(403);
