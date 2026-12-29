@@ -112,7 +112,7 @@ npx wrangler r2 bucket create bizsnap-packages
 "routes": [{ "pattern": "*.<BASE_DOMAIN>/*", "zone_name": "<BASE_DOMAIN>" }]
 ```
 
-`<BASE_DOMAIN>` 本身（不带子域名）不对应任何租户，请求会返回 404。
+`<BASE_DOMAIN>` 本身（不带子域名）不匹配这条路由，也不对应任何租户；保留的子域名（`www`、`ops`、`api` 等）同样不是租户，见第 10 节。
 
 ## 3. 写入 secret
 
@@ -191,9 +191,74 @@ curl -s https://ops.<BASE_DOMAIN>/api/operator/tenants -H "authorization: Bearer
 
 只追加的 D1 迁移与旧代码兼容，所以先执行迁移、再部署。回退 Worker 用 `wrangler rollback`，但 D1 迁移不会随之回退。
 
-## 9. 备份与运维
+## 9. 备份、恢复与运维
 
-- D1 自带 Time Travel（30 天内可以恢复到任意时间点）：`npx wrangler d1 time-travel restore bizsnap-host --timestamp <ISO>`。
-- R2 中的包可以重新上传，丢失后不影响已安装 App 的运行；Catalog 中的 `.graft` 也存放在这里，丢失后客户端会同步失败，需要重新上传包。
+### 备份
+
+```sh
+npm run backup -- --env prod              # D1 导出为 SQL + R2 对象清单
+npm run backup -- --env prod --download   # 另外下载全部 R2 对象并核对大小
+```
+
+配置与部署脚本相同；读取 R2 需要 `CLOUDFLARE_API_TOKEN`（含 R2 读权限）和 `CLOUDFLARE_ACCOUNT_ID`。结果在 `backups/<名字>/<时间>/`（不入库）：`d1.sql`、`r2-objects.json`、可选的 `r2/` 目录和 `backup.json`。备份里有密码哈希和封存的签名私钥，按机密数据保管。
+
+**`KEY_ENCRYPTION_KEY` 不在备份里**，而没有它，备份中的签名私钥无法解封，恢复后任何租户都不能再签发令牌。请把它离线保存（例如密码管理器或纸质），并与备份分开存放。
+
+### 恢复
+
+- **D1，30 天以内**：用 Time Travel 恢复到某个时间点，不需要备份文件：`npx wrangler d1 time-travel restore <D1 名> --timestamp <ISO 时间>`。
+- **D1，从导出文件**：新建一个数据库并导入，再让部署指向它：
+
+  ```sh
+  cd services/host
+  npx wrangler d1 create <D1 名>-restored
+  npx wrangler d1 execute <D1 名>-restored --remote --file ../../backups/prod/<时间>/d1.sql
+  cd ../.. && BIZSNAP_D1_NAME=<D1 名>-restored npm run deploy -- --env prod
+  ```
+
+  导出包含迁移记录表，部署时不会重复执行已有的迁移。Worker 必须使用与备份时相同的 `KEY_ENCRYPTION_KEY`。
+- **R2**：把下载的对象按原来的 key 放回存储桶：
+
+  ```sh
+  cd backups/prod/<时间>/r2
+  find . -type f | sed 's|^\./||' | while read -r key; do npx wrangler r2 object put "<R2 存储桶>/$key" --file "$key" --remote; done
+  ```
+
+  没有下载对象时，`r2-objects.json` 列出了丢失的内容：包（`t/<租户>/packages/…`）可以由管理员重新上传，前端（`t/<租户>/apps/…`）和静态文件（`t/<租户>/files/…`）随包的重新上传一起恢复。已安装 App 的后端在 Rootstock 中，不受 R2 丢失影响，但丢失前端时客户端同步会失败。
+- 恢复后运行 `npm run deploy -- --env prod --check`，确认每个租户的平台 App 和目录正常。
+
+### 运维
+
 - 业务数据都在 Rootstock 中，按 Rootstock 的运维文档备份。
-- 日志：`npx wrangler tail`。未处理的异常会带上 requestId 打印，与错误响应中的 `requestId` 对应。
+- 日志：`npx wrangler tail <Worker 名>`。未处理的异常会带上 requestId 打印，与错误响应中的 `requestId` 对应。
+- 安全机制与建议的 Cloudflare 规则见 [SECURITY.md](SECURITY.md)。
+
+## 10. 正式环境：bizsnap.top
+
+SaaS 部署在 `bizsnap.top` 上，每个租户是 `https://<租户>.bizsnap.top`。
+
+1. **域名**：把 `bizsnap.top` 作为 zone 加入部署所用的 Cloudflare 账户。SSL/TLS 模式选 Full (strict)；Universal SSL 证书覆盖 `bizsnap.top` 和一级通配 `*.bizsnap.top`，所以租户只能是一级子域名（`a.b.bizsnap.top` 既没有证书，也不会解析为租户）。
+2. **DNS**：添加一条代理（橙色云）的通配记录：名称 `*`，类型 AAAA，内容 `100::`。请求由 Worker 路由处理，不会到达这个地址。
+3. **部署**：
+
+   ```sh
+   export BIZSNAP_BASE_DOMAIN=bizsnap.top
+   export BIZSNAP_ROOTSTOCK_URL=https://rootstock-bizsnap.<account>.workers.dev
+   export BIZSNAP_ROOTSTOCK_SERVICE=rootstock-bizsnap     # 与 Host 同一账户时必填（第 0 节）
+   export OPERATOR_KEY=… ROOTSTOCK_OPERATOR_KEY=… KEY_ENCRYPTION_KEY=…
+   npm run deploy -- --env prod
+   ```
+
+   脚本生成通配路由 `*.bizsnap.top/*`（zone `bizsnap.top`），`ISSUER_BASE` 为 `https://bizsnap.top`（登记租户后不要再改）。正式环境使用自己的 D1、R2 和 secret，不要复用预发布的；`prod` 名下脚本拒绝 header 模式。
+4. **保留子域名**：`www`、`ops`、`api`、`admin`、`app`、`static`、`mail`、`status`、`docs` 等（`src/validate.ts` 的 `RESERVED_TENANT_IDS`）不能建为租户，Host 也不会把它们解析为租户：访问时 API 返回 `404`。`ops.bizsnap.top` 是脚本调用运营接口和做检查时使用的地址。
+5. **根域名与 www**：通配路由不匹配 `bizsnap.top` 本身。要在根域名或 `www` 上放官网，给它们单独的 DNS 记录，并让它们不经过 Host：用另一个 Worker 的 Custom Domain 或更具体的路由（例如 `www.bizsnap.top/*`，更具体的路由优先于通配路由），或者在仪表盘中为 `www.bizsnap.top/*` 添加一条不绑定 Worker 的路由，让它回到 DNS 记录指向的源站。Rootstock 网关如果也要放在这个域名下（例如 `rs.bizsnap.top`），同样需要这样一条更具体的路由或 Custom Domain，并把这个名字加入保留名。
+6. **第一个租户**与检查：
+
+   ```sh
+   curl -X POST https://ops.bizsnap.top/api/operator/tenants -H "authorization: Bearer $OPERATOR_KEY" -H "content-type: application/json" \
+     -d '{"id":"acme","name":"Acme","admin":{"login":"admin","name":"管理员","password":"<初始密码>"}}'
+   npm run smoke -- --env prod
+   ```
+
+7. **加固**：按 SECURITY.md 第 6、10 节，用 Cloudflare WAF 把 `/api/operator/*` 限制在运营方的来源地址，并对 `POST /api/auth/login` 和包上传配置速率限制规则。
+8. **备份**：定期运行 `npm run backup -- --env prod --download`，并确认 `KEY_ENCRYPTION_KEY` 已离线保存。
