@@ -38,7 +38,9 @@
     // The Shell's URL in "single" and "header" modes.
     "PUBLIC_URL": "http://localhost:8790",
     // The Graft runtime origin of the Shell's apps (the CSP of its page); the same as the Shell's VITE_GRAFT_RUNTIME.
-    "GRAFT_RUNTIME_ORIGIN": "https://{app}.graftrun.top"
+    "GRAFT_RUNTIME_ORIGIN": "https://{app}.graftrun.top",
+    // The Rootstock location hint of tenants created without one (wnam, enam, sam, weur, eeur, apac, oc, afr, me); empty: none.
+    "DEFAULT_TENANT_LOCATION": ""
   }
   // Secrets: ROOTSTOCK_OPERATOR_KEY, OPERATOR_KEY, KEY_ENCRYPTION_KEY (wrangler secret put …; .dev.vars locally).
 }

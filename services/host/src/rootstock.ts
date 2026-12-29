@@ -3,7 +3,7 @@
  * admin client. Clients are kept per isolate.
  */
 import { createAdminClient, createOperatorClient, createTokenClient, importSigningKey, RootstockApiError, signAdminJwt, type AdminClient, type SigningKey, type TokenClient } from "@graftweb/rootstock-host";
-import type { HostScopes } from "@graftweb/rootstock-protocol";
+import { LOCATION_HINTS, type HostScopes, type LocationHint, type Tenant, type TenantRegistration } from "@graftweb/rootstock-protocol";
 import type { Ctx } from "./context.js";
 import type { Env } from "./env.js";
 import { HttpError } from "./errors.js";
@@ -75,6 +75,33 @@ export async function adminClient(env: Env, t: TenantRow): Promise<AdminClient> 
 export function operatorClient(env: Env) {
   if (!env.ROOTSTOCK_OPERATOR_KEY) throw new HttpError(500, "E_CONFIG", "ROOTSTOCK_OPERATOR_KEY is not set");
   return createOperatorClient({ url: env.ROOTSTOCK_URL, operatorKey: env.ROOTSTOCK_OPERATOR_KEY, fetch: fetcherOf(env) });
+}
+
+/** Whether a value is one of Rootstock's location hints (`LOCATION_HINTS`). */
+export const isLocationHint = (v: unknown): v is LocationHint => (LOCATION_HINTS as readonly unknown[]).includes(v);
+
+/** DEFAULT_TENANT_LOCATION: the hint of tenants created without one; null when it is not set. */
+export function defaultLocation(env: Env): LocationHint | null {
+  const v = env.DEFAULT_TENANT_LOCATION?.trim();
+  if (!v) return null;
+  if (!isLocationHint(v)) throw new HttpError(500, "E_CONFIG", `DEFAULT_TENANT_LOCATION must be one of ${LOCATION_HINTS.join(", ")}: ${v}`);
+  return v;
+}
+
+/**
+ * What a tenant's registration says, without what Rootstock adds to it (id, timestamps). A PUT replaces the
+ * registration as a whole (one without `location` clears the hint, one without `policy` resets it): to change a part,
+ * write this back with the change.
+ */
+export function registrationOf(t: Tenant): TenantRegistration {
+  return {
+    issuer: t.issuer,
+    ...(t.jwks ? { jwks: t.jwks } : {}),
+    ...(t.jwksUri ? { jwksUri: t.jwksUri } : {}),
+    ...(t.hostUrl ? { hostUrl: t.hostUrl } : {}),
+    ...(t.policy ? { policy: t.policy } : {}),
+    ...(t.location ? { location: t.location } : {}),
+  };
 }
 
 /** Forget a tenant's clients (its key changed, or it was deleted). */

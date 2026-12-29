@@ -1,16 +1,17 @@
 import { Hono } from "hono";
 import { generateSigningKey, RootstockApiError } from "@graftweb/rootstock-host";
+import { LOCATION_HINTS, type LocationHint } from "@graftweb/rootstock-protocol";
 import type { AppEnv } from "../context.js";
 import { hashPassword, newId, seal } from "../crypto.js";
-import { all, first, stmt } from "../db.js";
-import { HttpError, conflict, notFound, unauthenticated } from "../errors.js";
+import { all, first, run, stmt } from "../db.js";
+import { HttpError, conflict, invalid, notFound, unauthenticated } from "../errors.js";
 import { jsonBody } from "../middleware.js";
 import { DEFAULT_SETTINGS, getTenantRow, iso, tenantInfo, type TenantRow } from "../model.js";
 import { installPlatform, platformStatus, type PlatformPackage } from "../platform.js";
 import { ADMIN_PERMISSION } from "../rbac.js";
-import { call, describeHost, dropClients, issuerOf, operatorClient } from "../rootstock.js";
+import { call, defaultLocation, describeHost, dropClients, isLocationHint, issuerOf, operatorClient, registrationOf } from "../rootstock.js";
 import { publicOrigin } from "../tenant.js";
-import { LOGIN, MIN_PASSWORD, object, optStr, RESERVED_TENANT_IDS, str, TENANT_ID } from "../validate.js";
+import { LOGIN, MIN_PASSWORD, object, optStr, RESERVED_TENANT_IDS, str, TENANT_ID, type Body } from "../validate.js";
 
 function sameKey(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a);
@@ -19,6 +20,16 @@ function sameKey(a: string, b: string): boolean {
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
   return diff === 0;
 }
+
+/** A body's location hint: null for none, undefined when it is not given. */
+function locationIn(b: Body): LocationHint | null | undefined {
+  const v = b.location;
+  if (v === undefined || v === null || isLocationHint(v)) return v;
+  throw invalid(`location must be one of ${LOCATION_HINTS.join(", ")}, or null`, [{ path: "location", message: "location hint" }]);
+}
+
+/** What changing a tenant's location does, in the answers that show it. */
+const LOCATION_NOTE = "The hint applies only to data created from now on (a new app's databases, KV and blob metadata, queues and logs); existing data stays where it is.";
 
 /** Built-in roles every tenant starts with. */
 const BUILTIN_ROLES = [
@@ -69,6 +80,7 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     const mustChange = a.mustChangePassword === false ? 0 : 1;
     if (b.adopt !== undefined && typeof b.adopt !== "boolean") throw new HttpError(400, "E_INVALID", "adopt must be a boolean");
     const adopt = b.adopt === true;
+    const requested = locationIn(b);
     if (await first(c.env.DB, "SELECT 1 FROM tenants WHERE id = ?", id)) throw conflict("the tenant exists");
     // A Rootstock tenant of that name may belong to another host (a preview on the same gateway): registering
     // would take over its apps and data. Only when the operator says so.
@@ -78,6 +90,9 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
       throw new HttpError(502, "E_UPSTREAM", "Rootstock: " + (e as Error).message);
     });
     if (existing && !adopt) throw new HttpError(409, "E_CONFLICT", `Rootstock already has a tenant "${id}" (issuer ${existing.issuer}); pass adopt: true to take it over with its apps and data`, { rootstock: { issuer: existing.issuer, ...(existing.hostUrl ? { hostUrl: existing.hostUrl } : {}) } });
+
+    // An adopted tenant keeps the hint it has unless the request gives one: its data is there already.
+    const location = requested !== undefined ? requested : existing ? (existing.location?.hint ?? null) : defaultLocation(c.env);
 
     const { publicJwk, privateJwk } = await generateSigningKey("EdDSA");
     const sealed = await seal(c.env.KEY_ENCRYPTION_KEY, id, JSON.stringify(privateJwk));
@@ -90,6 +105,7 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
         jwks: { keys: [publicJwk] },
         hostUrl: publicOrigin(c.env, id) + "/host/v1",
         policy: { accessTokenTtlSeconds: DEFAULT_SETTINGS.tokenTtlSeconds, allowAnonymousClients: false },
+        ...(location ? { location: { hint: location } } : {}),
       }),
     );
     try {
@@ -116,7 +132,28 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
         (e) => ({ installed: false, error: (e as Error).message }),
       );
     }
-    return c.json({ ...tenantInfo(row), ...(platform ? { platform } : {}) }, 201);
+    return c.json({ ...tenantInfo(row), location, ...(platform ? { platform } : {}) }, 201);
+  })
+  .get("/tenants/:id/location", async (c) => {
+    const t = await getTenantRow(c.env.DB, c.req.param("id"));
+    if (!t) throw notFound("no such tenant");
+    const r = await call(operatorClient(c.env).getTenant(t.id));
+    return c.json({ location: r.location?.hint ?? null });
+  })
+  .put("/tenants/:id/location", async (c) => {
+    const t = await getTenantRow(c.env.DB, c.req.param("id"));
+    if (!t) throw notFound("no such tenant");
+    const b = object(await jsonBody(c));
+    if (b.location === undefined) throw invalid("location is required (a hint, or null for none)", [{ path: "location", message: "required" }]);
+    const location = locationIn(b)!;
+    const operator = operatorClient(c.env);
+    const before = await call(operator.getTenant(t.id));
+    const previous = before.location?.hint ?? null;
+    if (previous !== location) {
+      await call(operator.putTenant(t.id, { ...registrationOf(before), location: location ? { hint: location } : {} }));
+      await run(c.env.DB, "INSERT INTO audit (tenant_id, at, action, actor_type, data) VALUES (?, ?, 'tenant.location', 'operator', ?)", t.id, Date.now(), JSON.stringify({ from: previous, to: location }));
+    }
+    return c.json({ location, previous, note: LOCATION_NOTE });
   })
   .post("/tenants/:id/platform", async (c) => {
     const t = await getTenantRow(c.env.DB, c.req.param("id"));

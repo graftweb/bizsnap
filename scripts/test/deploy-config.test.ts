@@ -62,6 +62,14 @@ describe("deploy configuration", () => {
     expect(() => resolveConfig("prod", {}, { ...env, BIZSNAP_PLACEMENT: "near" })).toThrow(/placement must be/);
   });
 
+  it("gives the Worker the location hint of new tenants, when one is set", () => {
+    const env = { BIZSNAP_BASE_DOMAIN: "b.example.com", BIZSNAP_ROOTSTOCK_URL: "https://rs.example.com" };
+    expect(wranglerConfig(base, resolveConfig("prod", {}, env), "id").vars.DEFAULT_TENANT_LOCATION).toBeUndefined();
+    expect(wranglerConfig(base, resolveConfig("prod", { defaultTenantLocation: "weur" }, env), "id").vars.DEFAULT_TENANT_LOCATION).toBe("weur");
+    expect(wranglerConfig(base, resolveConfig("prod", { defaultTenantLocation: "weur" }, { ...env, BIZSNAP_DEFAULT_TENANT_LOCATION: "apac" }), "id").vars.DEFAULT_TENANT_LOCATION).toBe("apac");
+    expect(() => resolveConfig("prod", {}, { ...env, BIZSNAP_DEFAULT_TENANT_LOCATION: "asia" })).toThrow(/defaultTenantLocation must be one of/);
+  });
+
   it("lists every problem", () => {
     expect(() => resolveConfig("Prod", {}, { BIZSNAP_TENANT_MODE: "single", BIZSNAP_PUBLIC_URL: "http://erp.acme.com" })).toThrow(/name must be[\s\S]*Rootstock gateway is missing[\s\S]*tenant id[\s\S]*must be https/);
     expect(() => resolveConfig("x", {}, { BIZSNAP_ROOTSTOCK_URL: "https://rs.example.com", BIZSNAP_DEFAULT_TENANT: "a", BIZSNAP_PUBLIC_URL: "https://other.acct.workers.dev" })).toThrow(/not the workers.dev address/);

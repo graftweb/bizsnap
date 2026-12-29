@@ -508,12 +508,16 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
-| `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password, mustChangePassword? }, adopt? }`（`mustChangePassword` 缺省 true：与管理员给新用户设的初始密码一样，首次登录后必须改密码；自动化测试可显式设为 false。Rootstock 里已有同名租户时（例如同一网关上另一个 Host 登记的），返回 `409 E_CONFLICT`，`detail.rootstock` 是它的 `{ issuer, hostUrl? }`，不做任何改动；只有显式带 `adopt: true` 才接管它，连同其中已有的 App 和数据，审计记下原来的 issuer，创建失败时也不删除它） | 201 `TenantInfo & { platform?: { installed: boolean; version?: string; deployment?: string; error?: string } }`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略），声明 host scopes，最后部署平台 App（失败时租户照常可用，可以重试下一项） |
+| `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password, mustChangePassword? }, adopt?, location? }`（`location` 是租户数据位置的提示，见下文“租户数据位置”；不带时取部署变量 `DEFAULT_TENANT_LOCATION`，都没有则不带提示；`null` 表示不带提示。`mustChangePassword` 缺省 true：与管理员给新用户设的初始密码一样，首次登录后必须改密码；自动化测试可显式设为 false。Rootstock 里已有同名租户时（例如同一网关上另一个 Host 登记的），返回 `409 E_CONFLICT`，`detail.rootstock` 是它的 `{ issuer, hostUrl? }`，不做任何改动；只有显式带 `adopt: true` 才接管它，连同其中已有的 App 和数据，审计记下原来的 issuer，创建失败时也不删除它；接管时保留它原有的位置提示（没有就仍然没有，不取缺省值），除非请求带了 `location`） | 201 `TenantInfo & { location: LocationHint \| null; platform?: { installed: boolean; version?: string; deployment?: string; error?: string } }`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略，位置提示），声明 host scopes，最后部署平台 App（失败时租户照常可用，可以重试下一项） |
 | `POST /api/operator/tenants/{id}/platform` | — | 200 `{ version, digest, deployment, build? }`：（重新）部署这个构建自带的平台 App；包没有变化时不产生新部署。同时按这个构建声明 host scopes 和 Host 接口描述（与 Rootstock 中已有的相同时不写）。升级 Host 后对每个租户调用一次 |
 | `GET /api/operator/tenants/{id}/platform` | — | 200 `{ bundled: { version, digest }, active: { deployment, version, digest } \| null, upToDate: boolean }`：租户当前运行的平台 App 是否就是这个构建自带的 |
+| `GET /api/operator/tenants/{id}/location` | — | 200 `{ location: LocationHint \| null }`：Rootstock 登记中的位置提示 |
+| `PUT /api/operator/tenants/{id}/location` | `{ location: LocationHint \| null }`（`null` 清除提示） | 200 `{ location, previous, note }`：改写 Rootstock 登记中的位置提示，登记的其余部分（issuer、JWKS、hostUrl、策略）原样保留；与原来相同时不写。**只影响此后新建的数据**（`note` 写明这一点）：已有的数据留在原处，不会迁移。审计记 `tenant.location`（`{ from, to }`） |
 | `GET /api/operator/tenants` | — | `Page<TenantInfo & { createdAt: Timestamp }>` |
 | `DELETE /api/operator/tenants/{id}` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）、D1 中的租户数据（含包、安装记录、任务、组织单元）和 R2 中 `t/{id}/` 下的文件 |
 | `GET /api/operator/health` | — | 200 / 503 `{ ok, checks: { db, packages, rootstock }, rootstockVia: "binding" | "url" }`：每项为 `"ok"` 或错误信息；`rootstock` 同时检验 operator key；`rootstockVia` 表示经服务绑定 `ROOTSTOCK` 还是公网地址访问 Rootstock |
+
+**租户数据位置**（Rootstock 0.5 起）：`LocationHint` 是 Cloudflare 的 location hint 之一：`wnam`、`enam`、`sam`、`weur`、`eeur`、`apac`、`oc`、`afr`、`me`。Rootstock 把租户的注册表和认证状态，以及各 App 的数据库、KV 与 blob 元数据、队列、状态和日志（都是 Durable Object）建在提示的地区附近。Durable Object 只在第一次创建时采用提示，之后不再移动，所以提示只影响此后新建的对象：建租户时就要给对；以后修改只作用于新部署的 App 等新对象。它只是提示，不保证数据存放地（不是 jurisdiction）；自托管的 Rootstock 忽略它。Rootstock 的 `PUT /v1/tenants/{id}` 整体替换登记（不带 `location` 即清除提示），所以 Host 每次重写登记都先读出原有登记，只改要改的部分。
 
 另有不需要认证、不区分租户的 `GET /api/health` → 200 `{ ok: true }`（D1 不可用时 503 `{ ok: false }`），供负载均衡和部署检查使用。
 
@@ -536,6 +540,7 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 | `ROOTSTOCK_URL` | var | Rootstock 网关 |
 | `GRAFT_RUNTIME_ORIGIN` | var | 应用的 Graft runtime 来源模板（默认 `https://{app}.graftrun.top`），Shell 页面 CSP 的 `frame-src` |
 | `ISSUER_BASE` | var | 断言 issuer 的前缀 |
+| `DEFAULT_TENANT_LOCATION` | var | 可选：建租户时不带 `location` 所用的位置提示（`LocationHint`）；空表示不带提示；不是合法提示时建租户返回 `500 E_CONFIG` |
 | `ROOTSTOCK_OPERATOR_KEY` | secret | 登记 Rootstock 租户用 |
 | `OPERATOR_KEY` | secret | BizSnap 运营接口 |
 | `KEY_ENCRYPTION_KEY` | secret | 封存各租户签名私钥（AES-GCM） |

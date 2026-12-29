@@ -37,6 +37,7 @@ npm run smoke -- --env prod              # 建测试租户 → 登录 → 安装
 | `issuerBase` | `BIZSNAP_ISSUER_BASE` | SaaS 为 `https://<baseDomain>`，单租户为 `publicUrl`；登记租户后不要再改 |
 | `graftRuntimeOrigin` | `BIZSNAP_GRAFT_RUNTIME_ORIGIN` | 缺省 `https://{app}.graftrun.top`；同时写入 Worker 的 `GRAFT_RUNTIME_ORIGIN` 和构建 Shell 时的 `VITE_GRAFT_RUNTIME` |
 | `placement` | `BIZSNAP_PLACEMENT` | `smart` 或 `off`；名为 `prod`、`production` 的部署缺省 `smart`，其他缺省 `off`。`smart` 即 Worker 的 Smart Placement：Cloudflare 观察一段时间后，若在 D1 和 Rootstock 附近运行更快，就把 Worker 放到那里 |
+| `defaultTenantLocation` | `BIZSNAP_DEFAULT_TENANT_LOCATION` | 可选：新租户数据所在地区的提示（Rootstock 的 location hint：`wnam`、`enam`、`sam`、`weur`、`eeur`、`apac`、`oc`、`afr`、`me`），写入 Worker 的 `DEFAULT_TENANT_LOCATION`；建租户的请求不带 `location` 时使用。缺省不带提示。见第 6 节 |
 | `vars` | `BIZSNAP_VARS`（JSON） | 额外的 Worker 变量 |
 
 脚本根据 `wrangler.jsonc` 生成 `services/host/wrangler.deploy-<名字>.json`（不入库），填入资源名、D1 id、变量和路由，之后的 wrangler 命令都用它；Durable Object 的迁移随部署执行。
@@ -75,7 +76,7 @@ npm run smoke -- --env staging
 
 ## 0. 前提
 
-- 一个可用的 Rootstock 网关（0.4.0 及以上），并有它的 operator key。例如 `https://rootstock-bizsnap.<account>.workers.dev`。Installer 随部署（单个后端）和部署组的每一项（多个后端）提交授权（`grant`、`requireGrant`）；更早的网关会忽略随部署提交的授权，App 就在没有授权的情况下运行，所以要先升级网关、再部署 Host。在 Cloudflare 上升级网关：升级 `@graftweb/rootstock-cli` 与 `@graftweb/rootstock-server` 后，用相同的 `--url`、`--name`、`--bucket` 再执行一次 `npx rootstock deploy-cloudflare`。
+- 一个可用的 Rootstock 网关（0.4.0 及以上），并有它的 operator key。例如 `https://rootstock-bizsnap.<account>.workers.dev`。Installer 随部署（单个后端）和部署组的每一项（多个后端）提交授权（`grant`、`requireGrant`）；更早的网关会忽略随部署提交的授权，App 就在没有授权的情况下运行，所以要先升级网关、再部署 Host。租户的位置提示（第 6 节）需要 0.5.0 及以上。在 Cloudflare 上升级网关：升级 `@graftweb/rootstock-cli` 与 `@graftweb/rootstock-server` 后，用相同的 `--url`、`--name`、`--bucket` 再执行一次 `npx rootstock deploy-cloudflare`。
 - 一个专用于 BizSnap 的域名 `<BASE_DOMAIN>`（例如 `bizsnap.example.com`），托管在同一个 Cloudflare 账户中。每个租户使用 `<tenant>.<BASE_DOMAIN>`。
 - Graft 运行域与 Shell 必须属于不同站点（例如 `https://{app}.graftrun.top`），由 Shell 配置，与本 Worker 无关。公共运行域 graftrun.top 允许任何 Host 嵌入。自建运行域时，它的 `/__graft/runtime.json` 的 `hosts` 和 CSP `frame-ancestors` 只列出租户的通配源 `https://*.<BASE_DOMAIN>`（Graft 0.5 起支持，覆盖任意层级的子域，不含 `<BASE_DOMAIN>` 本身），不要用 `"*"`；新增租户不用改运行域。
 - Node 22.22 及以上，npm 11 及以上，wrangler 4。
@@ -164,11 +165,21 @@ curl -X POST https://<任一租户子域名，例如 ops>.<BASE_DOMAIN>/api/oper
   -d '{"id":"acme","name":"Acme","admin":{"login":"admin","name":"管理员","password":"<至少 10 个字符>"}}'
 ```
 
-运营接口不按子域名区分租户，任何子域名都可以调用。管理员首次登录后必须修改这个初始密码（自动化测试可以传 `"mustChangePassword": false` 关闭，`npm run smoke` 和 `npm run dev:full` 就是这样做的）。这个请求会依次完成：在 D1 中创建租户和管理员、生成签名密钥、在 Rootstock 登记租户（issuer、JWKS、`hostUrl = https://acme.<BASE_DOMAIN>/host/v1`、令牌 120 s）、声明 host scopes、部署平台 App。返回值中的 `platform.installed` 应为 `true`；如果是 `false`，修复后执行：
+运营接口不按子域名区分租户，任何子域名都可以调用。管理员首次登录后必须修改这个初始密码（自动化测试可以传 `"mustChangePassword": false` 关闭，`npm run smoke` 和 `npm run dev:full` 就是这样做的）。这个请求会依次完成：在 D1 中创建租户和管理员、生成签名密钥、在 Rootstock 登记租户（issuer、JWKS、`hostUrl = https://acme.<BASE_DOMAIN>/host/v1`、令牌 120 s、位置提示）、声明 host scopes、部署平台 App。返回值中的 `platform.installed` 应为 `true`；如果是 `false`，修复后执行：
 
 ```sh
 curl -X POST https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/platform -H "authorization: Bearer $OPERATOR_KEY"
 ```
+
+**数据位置**（需要 Rootstock 0.5）：在 Cloudflare 上，租户的数据（注册表、认证状态、各 App 的数据库、KV、队列和日志）建在哪里，由登记时的位置提示决定；没有提示时，建在第一次使用它的请求附近（例如执行建租户命令的运营方所在地），可能离用户很远。请求体可以带 `"location": "apac"`（取值见开头配置表中的 `defaultTenantLocation`），不带时取部署配置 `defaultTenantLocation`。**提示只影响此后新建的数据，已有数据不会移动**，所以要在建租户时给对。查看与修改：
+
+```sh
+curl https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/location -H "authorization: Bearer $OPERATOR_KEY"
+curl -X PUT https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/location -H "authorization: Bearer $OPERATOR_KEY" \
+  -H "content-type: application/json" -d '{"location":"weur"}'
+```
+
+修改后只有之后新建的对象（例如新安装的 App）建在新地区，已有 App 的数据仍在原处。
 
 检查：
 
@@ -255,6 +266,7 @@ SaaS 部署在 `bizsnap.top` 上，每个租户是 `https://<租户>.bizsnap.top
    export BIZSNAP_BASE_DOMAIN=bizsnap.top
    export BIZSNAP_ROOTSTOCK_URL=https://rootstock.bizsnap.top   # Rootstock 网关的 Custom Domain，也是令牌的 issuer
    export BIZSNAP_ROOTSTOCK_SERVICE=rootstock-bizsnap          # 同一账户：Host 到 Rootstock 走服务绑定
+   export BIZSNAP_DEFAULT_TENANT_LOCATION=apac                 # 新租户的数据建在亚太（用户主要在国内）
    export OPERATOR_KEY=… ROOTSTOCK_OPERATOR_KEY=… KEY_ENCRYPTION_KEY=…
    npm run deploy -- --env prod
    ```

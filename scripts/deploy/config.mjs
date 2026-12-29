@@ -19,7 +19,11 @@ export const ENV_KEYS = {
   issuerBase: "BIZSNAP_ISSUER_BASE",
   graftRuntimeOrigin: "BIZSNAP_GRAFT_RUNTIME_ORIGIN",
   placement: "BIZSNAP_PLACEMENT",
+  defaultTenantLocation: "BIZSNAP_DEFAULT_TENANT_LOCATION",
 };
+
+/** Rootstock's location hints (LOCATION_HINTS of @graftweb/rootstock-protocol), for defaultTenantLocation. */
+export const LOCATION_HINTS = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
 /** The Graft runtime of the Shell's apps, unless graftRuntimeOrigin says otherwise. */
 export const DEFAULT_GRAFT_RUNTIME = "https://{app}.graftrun.top";
@@ -98,12 +102,14 @@ export function resolveConfig(name, file = {}, env = {}) {
     defaultTenant: get("defaultTenant"),
     rootstockService: get("rootstockService"),
     graftRuntimeOrigin: get("graftRuntimeOrigin") ?? DEFAULT_GRAFT_RUNTIME,
+    defaultTenantLocation: get("defaultTenantLocation"),
     vars: extraVars,
   };
   c.tenantMode = get("tenantMode") ?? (c.baseDomain ? "subdomain" : "single");
   // Smart Placement runs the Worker near D1 and Rootstock when that is faster than near the caller.
   c.placement = get("placement") ?? (PRODUCTION.has(name) ? "smart" : "off");
   if (c.placement !== "smart" && c.placement !== "off") problems.push(`placement must be "smart" or "off": ${c.placement}`);
+  if (c.defaultTenantLocation !== undefined && !LOCATION_HINTS.includes(c.defaultTenantLocation)) problems.push(`defaultTenantLocation must be one of ${LOCATION_HINTS.join(", ")}: ${c.defaultTenantLocation}`);
   for (const k of ["workerName", "d1Name", "r2Bucket"]) if (!NAME.test(c[k])) problems.push(`${k} must be lowercase letters, digits and dashes: ${c[k]}`);
 
   const rootstockUrl = get("rootstockUrl");
@@ -174,6 +180,7 @@ export function workerVars(c) {
     ROOTSTOCK_URL: c.rootstockUrl,
     ISSUER_BASE: c.issuerBase,
     GRAFT_RUNTIME_ORIGIN: c.graftRuntimeOrigin,
+    ...(c.defaultTenantLocation ? { DEFAULT_TENANT_LOCATION: c.defaultTenantLocation } : {}),
     ...(c.buildId ? { BUILD_ID: c.buildId } : {}),
     ...c.vars,
   };
