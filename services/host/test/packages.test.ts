@@ -189,6 +189,29 @@ describe("install, upgrade, rollback, uninstall", () => {
     expect((await h.request("/api/catalog", { cookie: root })).json.packages[0].version).toBe("1.0.0");
   });
 
+  it("tells an upgrade the approvals and the trust in effect, which it keeps when sent back", async () => {
+    const asks = { requests: { app: ["host:users.read"], delegate: ["app:bizsnap.platform:notify.send", "host:users.read"] } };
+    await upload(crm("2.0.0", asks));
+    await install("acme.crm", { version: "2.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } }, approve: ["acme.crm.web host:users.read"], preTrusted: ["acme.crm.web host:users.read"] });
+    const up = await upload(crm("2.1.0", { ...asks, code: "export default { fetch() { return new Response('v2') } }" }));
+    const plan = up.json.plan;
+    expect(plan.needsApproval).toEqual([{ appId: "acme.crm.web", permission: "host:users.read", new: false, kind: "app", approved: true }]);
+    expect(plan.delegated.map((d: { permission: string; preTrusted?: boolean }) => [d.permission, d.preTrusted ?? false])).toEqual([
+      ["app:bizsnap.platform:notify.send", false],
+      ["host:users.read", true],
+    ]);
+    // The trust is what it is now: the package page changes it outside jobs.
+    await h.request("/api/admin/packages/acme.crm/delegated", { method: "PUT", body: { preTrusted: [] }, cookie: root });
+    const again = (await h.request("/api/admin/packages/acme.crm/plan?version=2.1.0", { cookie: root })).json;
+    expect(again.delegated.some((d: { preTrusted?: boolean }) => d.preTrusted)).toBe(false);
+
+    // The Shell sends the decisions back as the plan gave them; leaving one out takes it away.
+    const keep = (q: { appId: string; permission: string }) => `${q.appId} ${q.permission}`;
+    const { job } = await install("acme.crm", { version: "2.1.0", approve: plan.needsApproval.filter((p: { approved?: boolean }) => p.approved).map(keep) });
+    expect(job.status).toBe("succeeded");
+    expect(h.rootstock.apps.get("acme.crm.web")!.grant).toMatchObject({ app: [{ resource: "host:users.read", access: ["call"] }] });
+  });
+
   it("puts things back when a deployment fails", async () => {
     await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
     const active = h.rootstock.apps.get("acme.crm.web")!.active;

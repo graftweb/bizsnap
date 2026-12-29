@@ -64,8 +64,12 @@ export function InstallPage() {
     if (plan) return;
     api.packages.plan(id, version).then(setPlan, (e: unknown) => setError(e instanceof Error ? e : new Error(String(e))));
   }, [api, id, version, plan]);
+  // The decisions start as they are: an upgrade keeps the approvals and the trust in effect unless unticked.
   useEffect(() => {
-    if (plan && roles === undefined) setRoles(new Set(plan.from ? [] : plan.roles.map((r) => r.id)));
+    if (!plan || roles !== undefined) return;
+    setRoles(new Set(plan.from ? [] : plan.roles.map((r) => r.id)));
+    setApprove(new Set(plan.needsApproval.filter((p) => p.approved).map(qualified)));
+    setTrust(new Set(plan.delegated.filter((d) => d.preTrusted).map(qualified)));
   }, [plan, roles]);
 
   const missingSecrets = useMemo(() => (plan?.secrets ?? []).filter((s) => s.required && !s.set && !secrets[qualified({ appId: s.appId, permission: s.name })]?.trim()), [plan, secrets]);
