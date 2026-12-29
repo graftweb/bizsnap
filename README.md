@@ -4,7 +4,7 @@ A self-improving enterprise ERP platform built on [Graft](https://github.com/gra
 
 The platform itself (the **Shell**) only provides users and permissions, audit and logs, notifications, the layout (top bar, sidebar), the dashboard and the Apps screen. Every business feature is a **Mini App**: a Graft front end, usually with a Rootstock backend, shipped in a **BizSnap App package** (`.bizsnap`) that an administrator installs.
 
-Status: in development. Design: [docs/design](docs/design/README.md).
+Status: in development. Design: [docs/design](docs/design/README.md). For tenant administrators: [docs/admin-guide](docs/admin-guide/README.md) (Chinese).
 
 | Path | What |
 |---|---|
