@@ -1,0 +1,10 @@
+@import "tailwindcss";
+@import "@bizsnap/ui/theme.css";
+
+/* A widget fills the card the Shell draws around it; the card's own background shows through. */
+html,
+body,
+#root {
+  height: 100%;
+  background: transparent;
+}

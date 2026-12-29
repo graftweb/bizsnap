@@ -1,0 +1,48 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@bizsnap/manifest@0/schema/bizsnap.v1.json",
+  "bizsnap": 1,
+  "id": "example.pending",
+  "version": "0.1.0",
+  "name": {
+    "zh-CN": "待办概览",
+    "en": "Pending overview"
+  },
+  "requires": {
+    "designTokens": "^1"
+  },
+  "apps": [
+    {
+      "id": "example.pending.widget",
+      "graft": "apps/example.pending.widget.graft"
+    }
+  ],
+  "widgets": [
+    {
+      "id": "pending",
+      "app": "example.pending.widget",
+      "route": "/",
+      "title": {
+        "zh-CN": "待审批",
+        "en": "Pending approval"
+      },
+      "description": {
+        "zh-CN": "等待你审批的单据数量",
+        "en": "Documents waiting for your approval"
+      },
+      "size": {
+        "default": [
+          4,
+          3
+        ],
+        "min": [
+          3,
+          2
+        ],
+        "max": [
+          6,
+          4
+        ]
+      }
+    }
+  ]
+}
