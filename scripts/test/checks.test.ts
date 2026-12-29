@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { readOnlyChecks } from "../deploy/checks.mjs";
+import { readOnlyChecks, waitForBuild } from "../deploy/checks.mjs";
 
 const servers: Server[] = [];
 async function serve(handler: (path: string) => { type: string; body: string }): Promise<string> {
@@ -33,5 +33,15 @@ describe("read-only checks", () => {
     const lines: string[] = [];
     expect(await readOnlyChecks({ opsUrl, tenantUrl: () => opsUrl, rootstockUrl: rootstockUrl + "/", waitMs: 0 }, (l: string) => lines.push(l))).toBe(true);
     expect(lines.some((l) => l.includes("✓ the Rootstock gateway"))).toBe(true);
+  });
+
+  it("waits until the new build answers several times in a row", async () => {
+    // The previous version still answers now and then right after a deployment.
+    const answers = ["old", "new", "old", "new", "new", "new"];
+    let n = 0;
+    const opsUrl = await serve(() => ({ type: "application/json", body: JSON.stringify({ ok: true, build: answers[Math.min(n++, answers.length - 1)] }) }));
+    await waitForBuild(opsUrl, "new", { times: 3, intervalMs: 0 });
+    expect(n).toBe(6);
+    await expect(waitForBuild(opsUrl, "newer", { waitMs: 0, intervalMs: 0 })).rejects.toThrow(/does not answer yet: still new/);
   });
 });

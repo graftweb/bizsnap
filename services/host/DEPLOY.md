@@ -47,6 +47,8 @@ secret 只从同名环境变量读取，不会打印，经临时文件（权限 
 - 已有的 secret 保持不变；加 `--update-secrets` 时用环境变量替换 `OPERATOR_KEY` 和 `ROOTSTOCK_OPERATOR_KEY`。
 - `KEY_ENCRYPTION_KEY` 一旦写入就不会被脚本替换（见第 3 节）。
 
+每次部署带一个构建标识（提交号加时间，Worker 变量 `BUILD_ID`），`GET /api/health` 返回它。`wrangler deploy` 刚完成时，一部分请求仍会到达旧版本，旧版本会部署它自己打包的平台 App；所以脚本先等健康检查连续 5 次都由新构建应答，再逐个租户更新平台 App，并核对每个应答（`POST /api/operator/tenants/<id>/platform` 返回 `build` 和 `digest`）来自新构建，否则重试。平台 App 的版本显示为 `<版本>+<digest 前 8 位>`，内容变了而版本号没变时也能区分。
+
 没有 `OPERATOR_KEY` 环境变量时，脚本跳过"更新各租户的平台 App"和需要运营 key 的检查。只读检查包括：`GET /api/health`、Shell 首页、Rootstock 网关（`ROOTSTOCK_URL` 要返回 Rootstock 而不是网页）、`GET /api/operator/health`（D1、R2、Rootstock 及其 operator key），以及每个租户的平台 App 是否为这个构建自带的版本、租户的 `/api/catalog` 是否返回 401（租户解析和 API 正常）。
 
 `npm run smoke` 需要 `OPERATOR_KEY`，支持 SaaS（`subdomain`）部署和下面的预发布部署；单租户部署无法再建测试租户，请用 `--check`。

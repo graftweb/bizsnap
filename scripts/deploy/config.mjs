@@ -174,6 +174,7 @@ export function workerVars(c) {
     ROOTSTOCK_URL: c.rootstockUrl,
     ISSUER_BASE: c.issuerBase,
     GRAFT_RUNTIME_ORIGIN: c.graftRuntimeOrigin,
+    ...(c.buildId ? { BUILD_ID: c.buildId } : {}),
     ...c.vars,
   };
 }

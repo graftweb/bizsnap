@@ -46,7 +46,7 @@ export function createApp(options: AppOptions = {}) {
   // For load balancers and deploy checks: no tenant, no secrets, only whether D1 answers.
   app.get("/api/health", async (c) => {
     const ok = await c.env.DB.prepare("SELECT 1").first().then(() => true, () => false);
-    return c.json({ ok }, ok ? 200 : 503);
+    return c.json({ ok, ...(c.env.BUILD_ID ? { build: c.env.BUILD_ID } : {}) }, ok ? 200 : 503);
   });
   app.route("/api/operator", operatorRoutes(options.platformPackage));
   app.route("/host/v1", hostApiRoutes);

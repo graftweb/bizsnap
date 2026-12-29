@@ -122,13 +122,14 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     const t = await getTenantRow(c.env.DB, c.req.param("id"));
     if (!t) throw notFound("no such tenant");
     if (!platformPackage) throw new HttpError(501, "E_UNSUPPORTED", "this build has no platform package");
-    return c.json(await installPlatform(c.env, t, await platformPackage()));
+    // The build that answered: right after a deployment a request can still reach the previous version.
+    return c.json({ ...(await installPlatform(c.env, t, await platformPackage())), ...(c.env.BUILD_ID ? { build: c.env.BUILD_ID } : {}) });
   })
   .get("/tenants/:id/platform", async (c) => {
     const t = await getTenantRow(c.env.DB, c.req.param("id"));
     if (!t) throw notFound("no such tenant");
     if (!platformPackage) throw new HttpError(501, "E_UNSUPPORTED", "this build has no platform package");
-    return c.json(await call(platformStatus(c.env, t, await platformPackage())));
+    return c.json({ ...(await call(platformStatus(c.env, t, await platformPackage()))), ...(c.env.BUILD_ID ? { build: c.env.BUILD_ID } : {}) });
   })
   .get("/tenants", async (c) => {
     const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50));
