@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { XIcon } from "lucide-react";
 import { Button, FormSection, Input, Label, Page, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@bizsnap/ui/components";
-import { useApi, type Person } from "../api";
+import { ApiError, useApi, type Person } from "../api";
 import { useShell } from "../shell";
 import { useT } from "../i18n";
 import { useLoad } from "../use-load";
@@ -83,15 +83,29 @@ function OwnerPicker({ value, onChange }: { value: Person | null; onChange: (p: 
   const api = useApi();
   const [q, setQ] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
+  const [failed, setFailed] = useState<"denied" | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    setFailed(null);
     if (!q.trim()) return setPeople([]);
     let current = true;
-    const timer = setTimeout(() => api.people(q).then((p) => current && setPeople(p), () => current && setPeople([])), 250);
+    const timer = setTimeout(
+      () =>
+        api.people(q).then(
+          (p) => current && setPeople(p),
+          (e) => {
+            if (!current) return;
+            setPeople([]);
+            setFailed(e instanceof ApiError && e.status === 403 ? "denied" : "error");
+          },
+        ),
+      250,
+    );
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [api, q]);
+  }, [api, q, attempt]);
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -105,8 +119,19 @@ function OwnerPicker({ value, onChange }: { value: Person | null; onChange: (p: 
         </div>
       ) : (
         <>
-          <Input id="owner" placeholder={t.findPeople} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-          <p className="text-sm text-muted-foreground">{t.ownerHint}</p>
+          <Input id="owner" placeholder={t.findPeople} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-invalid={failed ? true : undefined} aria-describedby="owner-help" />
+          {failed ? (
+            <p id="owner-help" role="alert" className="text-xs text-destructive">
+              {failed === "denied" ? t.peopleDenied : t.peopleFailed}{" "}
+              <button type="button" className="font-medium underline underline-offset-2" onClick={() => setAttempt((n) => n + 1)}>
+                {t.retry}
+              </button>
+            </p>
+          ) : (
+            <p id="owner-help" className="text-sm text-muted-foreground">
+              {t.ownerHint}
+            </p>
+          )}
           {people.length > 0 && (
             <ul className="flex flex-col rounded-md border">
               {people.map((p) => (
