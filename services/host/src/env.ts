@@ -35,6 +35,8 @@ export interface Env {
   OPERATOR_KEY?: string;
   /** Seals the tenants' signing keys. At least 32 characters. */
   KEY_ENCRYPTION_KEY: string;
+  /** Set by the deploy script, different for every deployment; /api/health shows it, so that the script can tell when the new version answers. */
+  BUILD_ID?: string;
   /** Optional: reach Rootstock through a service binding instead of the public URL (same account). */
   ROOTSTOCK?: Fetcher;
 }

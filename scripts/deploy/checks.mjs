@@ -39,7 +39,24 @@ export async function steps(list, log = console.log) {
  * The checks that change nothing: the Worker answers, its D1, R2 and Rootstock work, the Shell is served, and every
  * tenant runs the bundled platform app and resolves to its catalog. Without the operator key only the first two.
  */
-export async function readOnlyChecks({ opsUrl, tenantUrl, operatorKey, rootstockUrl, tenantHeader = false, waitMs = 30_000 }, log = console.log) {
+/**
+ * Waits until `times` health checks in a row are answered by the build `build`: right after `wrangler deploy` some
+ * requests still reach the previous version for a while. Throws after `waitMs`.
+ */
+export async function waitForBuild(opsUrl, build, { times = 5, waitMs = 120_000, intervalMs = 1000 } = {}) {
+  const until = Date.now() + waitMs;
+  let inARow = 0;
+  let last;
+  while (inARow < times) {
+    last = await request(opsUrl + "/api/health").catch((e) => ({ status: 0, text: String(e.cause?.message ?? e.message), json: undefined }));
+    inARow = last.status === 200 && last.json?.build === build ? inARow + 1 : 0;
+    if (inARow >= times) break;
+    if (Date.now() > until) throw new Error(`the build ${build} does not answer yet: ${last.json?.build ? "still " + last.json.build : describe(last)}`);
+    await sleep(intervalMs);
+  }
+}
+
+export async function readOnlyChecks({ opsUrl, tenantUrl, operatorKey, rootstockUrl, tenantHeader = false, build, waitMs = 30_000 }, log = console.log) {
   const op = { authorization: "Bearer " + operatorKey };
   const list = [
     [
@@ -49,7 +66,11 @@ export async function readOnlyChecks({ opsUrl, tenantUrl, operatorKey, rootstock
         const until = Date.now() + waitMs;
         for (;;) {
           const r = await request(opsUrl + "/api/health").catch((e) => ({ status: 0, text: String(e.cause?.message ?? e.message), json: undefined }));
-          if (r.status === 200 && r.json?.ok === true) return;
+          if (r.status === 200 && r.json?.ok === true) {
+            if (!build) return;
+            await waitForBuild(opsUrl, build);
+            return "build " + build;
+          }
           if (Date.now() > until) throw new Error(describe(r));
           await sleep(2000);
         }
@@ -105,8 +126,15 @@ export async function readOnlyChecks({ opsUrl, tenantUrl, operatorKey, rootstock
           } while (cursor);
           const stale = [];
           for (const t of tenants) {
-            const p = await request(`${opsUrl}/api/operator/tenants/${t}/platform`, { headers: op });
+            let p;
+            // An answer of the previous version (right after a deployment) compares with its own bundled app.
+            for (let i = 0; i < 5; i++) {
+              p = await request(`${opsUrl}/api/operator/tenants/${t}/platform`, { headers: op });
+              if (p.status !== 200 || !build || p.json.build === build) break;
+              await sleep(2000);
+            }
             if (p.status !== 200) throw new Error(`${t}: platform: ${describe(p)}`);
+            if (build && p.json.build !== build) throw new Error(`${t}: platform: answered by the build ${p.json.build}, not ${build}`);
             if (!p.json.upToDate) stale.push(t);
             // Without a session the catalog answers 401: the tenant resolves, and the API behind it runs.
             const c = await request(tenantUrl(t) + "/api/catalog", { headers: tenantHeader ? { "x-bizsnap-tenant": t } : {} });

@@ -18,7 +18,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { readOnlyChecks, describe, request } from "./deploy/checks.mjs";
+import { readOnlyChecks, describe, request, waitForBuild } from "./deploy/checks.mjs";
 import { parseJsonc, resolveConfig, secretsToSet, wranglerConfig } from "./deploy/config.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -51,6 +51,10 @@ try {
 }
 
 const step = (s) => console.log("\n▸ " + s);
+
+// Tells this deployment's Worker from the previous one (/api/health answers it): the commit and the time.
+const commit = spawnSync("git", ["rev-parse", "--short=10", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim();
+cfg.buildId = `${commit || "nogit"}-${Date.now().toString(36)}`;
 
 /** Runs wrangler in services/host. Output is shown unless `capture`; then stdout and stderr are returned. */
 function wrangler(args, { capture = false, allowFail = false } = {}) {
@@ -108,6 +112,13 @@ function existingSecrets(configPath) {
 
 async function updatePlatform() {
   step("the tenants' platform app");
+  // Until every request reaches the new version, an update can deploy the platform app of the previous one.
+  try {
+    await waitForBuild(cfg.opsUrl, cfg.buildId);
+  } catch (e) {
+    fail(e.message);
+  }
+  console.log("  build " + cfg.buildId + " answers");
   const op = { authorization: "Bearer " + process.env.OPERATOR_KEY };
   let cursor;
   let n = 0;
@@ -115,8 +126,14 @@ async function updatePlatform() {
     const r = await request(cfg.opsUrl + "/api/operator/tenants?limit=200" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), { headers: op });
     if (r.status !== 200) fail("listing the tenants failed: " + describe(r));
     for (const t of r.json.items) {
-      const p = await request(`${cfg.opsUrl}/api/operator/tenants/${t.id}/platform`, { method: "POST", headers: op });
+      let p;
+      for (let i = 0; i < 5; i++) {
+        p = await request(`${cfg.opsUrl}/api/operator/tenants/${t.id}/platform`, { method: "POST", headers: op });
+        if (p.status !== 200 || p.json.build === cfg.buildId) break;
+        console.log(`  ${t.id}: answered by the build ${p.json.build}, again`);
+      }
       if (p.status !== 200) fail(`${t.id}: ${describe(p)}`);
+      if (p.json.build !== cfg.buildId) fail(`${t.id}: the platform app was deployed by the build ${p.json.build}, not ${cfg.buildId}`);
       console.log(`  ${t.id}: ${p.json.version} (${p.json.deployment})`);
       n++;
     }
@@ -127,7 +144,8 @@ async function updatePlatform() {
 
 async function check() {
   step("read-only checks against " + cfg.opsUrl);
-  const ok = await readOnlyChecks({ opsUrl: cfg.opsUrl, tenantUrl: cfg.tenantUrl, tenantHeader: cfg.tenantHeader, rootstockUrl: cfg.rootstockUrl, operatorKey: process.env.OPERATOR_KEY });
+  // After a deployment, the checks wait for its build; --check alone takes whichever answers.
+  const ok = await readOnlyChecks({ opsUrl: cfg.opsUrl, tenantUrl: cfg.tenantUrl, tenantHeader: cfg.tenantHeader, rootstockUrl: cfg.rootstockUrl, operatorKey: process.env.OPERATOR_KEY, build: flags.check ? undefined : cfg.buildId });
   if (!ok) fail("the checks failed");
 }
 

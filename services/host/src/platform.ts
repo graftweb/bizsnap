@@ -19,6 +19,9 @@ export const PLATFORM_PACKAGE_ID = "bizsnap";
 
 export type PlatformPackage = () => Promise<Uint8Array>;
 
+/** A version with the start of the package's digest: a changed package with an unchanged version tells apart. */
+const label = (version: string, digest: string) => `${version}+${digest.slice(0, 8)}`;
+
 async function readPlatform(zip: Uint8Array) {
   const files = unpack(zip);
   const raw = files.get("rootstock.json");
@@ -48,8 +51,8 @@ export async function platformStatus(env: Env, t: TenantRow, zip: Uint8Array): P
   const history = await deploymentsOf(env, t);
   const d = history.items.find((x) => x.id === history.active);
   return {
-    bundled: { version: manifest.version, digest },
-    active: d ? { deployment: d.id, version: d.version, digest: d.digest } : null,
+    bundled: { version: label(manifest.version, digest), digest },
+    active: d ? { deployment: d.id, version: label(d.version, d.digest), digest: d.digest } : null,
     upToDate: d?.digest === digest,
   };
 }
@@ -62,7 +65,7 @@ const PLATFORM_SCOPES: Record<string, Localized> = {
   "prefs.self": { "zh-CN": "查看和修改自己的偏好设置", en: "Read and change your own preferences" },
 };
 
-export async function installPlatform(env: Env, t: TenantRow, zip: Uint8Array): Promise<{ version: string; deployment: string }> {
+export async function installPlatform(env: Env, t: TenantRow, zip: Uint8Array): Promise<{ version: string; digest: string; deployment: string }> {
   const { files, manifest, digest } = await readPlatform(zip);
   const admin = await adminClient(env, t);
   const current = await admin.getGrant(PLATFORM_APP).catch(() => undefined);
@@ -82,5 +85,5 @@ export async function installPlatform(env: Env, t: TenantRow, zip: Uint8Array): 
     JSON.stringify({ "zh-CN": "BizSnap 平台", en: "BizSnap platform" }),
     JSON.stringify(Object.fromEntries(Object.entries(manifest.auth?.scopes ?? {}).map(([name, d]) => [name, PLATFORM_SCOPES[name] ? { ...(d as object), description: PLATFORM_SCOPES[name] } : d]))),
   );
-  return { version: manifest.version, deployment: deployment.id };
+  return { version: label(manifest.version, digest), digest, deployment: deployment.id };
 }

@@ -19,7 +19,7 @@ beforeEach(async () => {
   h = createHarness({ platformPackage: async () => platformZip });
   h.rootstock.jwks.keys.push(signer.publicJwk);
   const t = await h.createTenant();
-  expect(t.json.platform).toMatchObject({ installed: true, version: "1.0.0" });
+  expect(t.json.platform).toMatchObject({ installed: true, version: expect.stringMatching(/^1\.0\.0\+[0-9a-f]{8}$/) });
   root = (await h.login("root", PASSWORD)).cookie;
 });
 
@@ -57,14 +57,16 @@ describe("platform app", () => {
     const before = h.rootstock.apps.get("bizsnap.platform")!.deployments.length;
     const r = await h.request("/api/operator/tenants/acme/platform", { method: "POST", headers: { authorization: "Bearer operator-key" }, origin: null });
     expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ digest: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(h.rootstock.apps.get("bizsnap.platform")!.deployments.length).toBe(before);
   });
 
   it("tells whether the tenant runs the bundled one", async () => {
     const r = await h.request("/api/operator/tenants/acme/platform", { headers: { authorization: "Bearer operator-key" } });
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ bundled: { version: "1.0.0" }, active: { deployment: h.rootstock.apps.get("bizsnap.platform")!.active }, upToDate: true });
+    expect(r.json).toMatchObject({ bundled: { version: expect.stringMatching(/^1\.0\.0\+[0-9a-f]{8}$/) }, active: { deployment: h.rootstock.apps.get("bizsnap.platform")!.active }, upToDate: true });
     expect(r.json.active.digest).toBe(r.json.bundled.digest);
+    expect(r.json.bundled.version).toBe("1.0.0+" + r.json.bundled.digest.slice(0, 8));
   });
 });
 
