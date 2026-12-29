@@ -1,7 +1,7 @@
+import { Tip } from "../components/tip";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { NavLink, useMatch, useResolvedPath } from "react-router";
 import type { IndexedShortcut } from "../catalog";
-import { Tip } from "../components/ui/tooltip";
 import { useMediaQuery, WIDE } from "../lib/media";
 import { cn } from "../lib/utils";
 import { useShell } from "../shell/context";

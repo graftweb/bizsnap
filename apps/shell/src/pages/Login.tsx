@@ -1,12 +1,10 @@
+import { Button, Input, Label } from "@bizsnap/ui/components";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../api/http";
 import type { Session, ShellApi } from "../api/types";
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
-import { translator, uiLocale } from "../i18n";
+import { translator, uiLocale, type MessageKey } from "../i18n";
 
-export function LoginPage({ api, onSignedIn }: { api: ShellApi; onSignedIn: (s: Session) => void }) {
+export function LoginPage({ api, notice, onSignedIn }: { api: ShellApi; notice?: MessageKey | null; onSignedIn: (s: Session) => void }) {
   const t = translator(uiLocale(navigator.language));
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -33,6 +31,11 @@ export function LoginPage({ api, onSignedIn }: { api: ShellApi; onSignedIn: (s: 
           <div className="text-lg font-semibold">{t("app.name")}</div>
           <h1 className="text-sm text-muted-foreground">{t("login.title")}</h1>
         </div>
+        {notice && (
+          <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
+            {t(notice)}
+          </p>
+        )}
         <div className="space-y-2">
           <Label htmlFor="login">{t("login.login")}</Label>
           <Input id="login" name="login" autoComplete="username" required value={login} onChange={(e) => setLogin(e.target.value)} />

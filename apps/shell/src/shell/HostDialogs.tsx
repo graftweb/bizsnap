@@ -1,6 +1,5 @@
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bizsnap/ui/components";
 import { ShieldCheckIcon } from "lucide-react";
-import { Button } from "../components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { useShell } from "./context";
 import { useCurrentDialog } from "./dialogs";
 
@@ -18,7 +17,7 @@ export function HostDialogs() {
     const o = d.options;
     return (
       <Dialog open onOpenChange={(open) => !open && close()}>
-        <DialogContent showClose={false} data-testid="host-confirm" className="max-w-md">
+        <DialogContent showCloseButton={false} data-testid="host-confirm" className="max-w-md">
           <DialogHeader>
             <DialogTitle>{o.title}</DialogTitle>
             {o.description && <DialogDescription className="whitespace-pre-line">{o.description}</DialogDescription>}
@@ -40,7 +39,7 @@ export function HostDialogs() {
   const p = d.prompt;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent showClose={false} data-testid="host-permission" className="max-w-md">
+      <DialogContent showCloseButton={false} data-testid="host-permission" className="max-w-md">
         <DialogHeader>
           <div className="mb-1 flex size-10 items-center justify-center rounded-full bg-muted">
             <ShieldCheckIcon className="size-5" />

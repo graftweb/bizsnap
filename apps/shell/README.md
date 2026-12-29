@@ -11,9 +11,23 @@ to its Mini App. It also offers the Shell contracts of `@bizsnap/sdk` (`bizsnap.
 npm run dev -w @bizsnap/shell        # http://localhost:5180
 ```
 
-By default the dev server runs against a host backend simulated in the browser (`src/api/mock.ts`), with two
-accounts: `admin` / `admin` (an administrator) and `demo` / `demo`. Its catalog is made of the packages under
-`dev/packages`, packed to `.graft` on the fly by `dev/packages-plugin.ts`.
+By default the dev server runs against a host backend simulated in the browser (`src/api/mock.ts`), with three
+accounts: `admin` / `admin` (an administrator), `demo` / `demo`, and `newbie` / `newbie` (must set a new password
+first). Its catalog is made of the packages under `dev/packages`, packed to `.graft` on the fly by
+`dev/packages-plugin.ts`; `dev/gateway.ts` stands in for the Rootstock gateway with a small backend for the example app.
+In the browser console, `__bizsnapMock.push({ type, data })` simulates an event the host backend pushes (for example
+`{ type: "notification", data: { id, title, appId, path, createdAt } }`).
+
+## Backends, preferences and events
+
+- Apps call their backends with `backend(app).fetch` of `@graftweb/rootstock-graft/app`: the Shell registers the host
+  method `rootstock.fetch` (`src/graft/backend.ts`), gets a token for the calling app from `POST /api/rootstock-token`
+  and sends the request to the gateway. A `403 BIZSNAP_PERMISSION_REQUIRED` answer opens the Shell's permission dialog;
+  when the user allows something, the request is sent once more.
+- Preferences (theme, language, sidebar, dashboard) and the audit entries apps report are kept in the platform app
+  `bizsnap.platform` (`src/api/platform.ts`); while it cannot be reached, preferences stay in the browser.
+- `GET /api/events` (`src/api/events.ts`): catalog changes resync the apps, permission changes drop tokens and reach the
+  app as `bizsnap.perm.changed`, notifications show in the top bar and reach their app as `bizsnap.notify.received`.
 
 | Variable | Effect |
 |---|---|

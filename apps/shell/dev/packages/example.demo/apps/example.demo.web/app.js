@@ -35,7 +35,8 @@ function render() {
       '<h1 data-testid="title">Item ' + m[1] + "</h1>" +
       "<p>" + link("/", "Back to the list") + "</p>" +
       '<p><button id="toast">Toast</button><button id="confirm">Confirm</button>' +
-      '<button id="nav">Shell settings</button><button id="perm">Ask permission</button></p>' +
+      '<button id="nav">Shell settings</button><button id="perm">Ask permission</button>' +
+      '<button id="hello">Call backend</button><button id="notify">Notify me</button></p>' +
       '<p id="out" class="muted"></p>';
     const out = document.getElementById("out");
     const call = (name, ...args) => (app ? app.call("host", name, ...args) : Promise.reject(new Error("not in a host")));
@@ -45,6 +46,17 @@ function render() {
     document.getElementById("nav").onclick = () => show(call("bizsnap.nav.open", { path: "/settings" }));
     document.getElementById("perm").onclick = () =>
       show(app.with({ timeoutMs: 0 }).call("host", "bizsnap.perm.request", ["app:bizsnap.platform:notify.send"], { reason: "To tell you about item " + m[1] }));
+    // The backend through the Shell (rootstock.fetch), as backend(app).fetch of @graftweb/rootstock-graft/app does.
+    const backend = (method, path) =>
+      app
+        .with({ timeoutMs: 0 })
+        .call("host", "rootstock.fetch", { method, path, headers: [["content-type", "application/json"]], body: method === "GET" ? undefined : "{}" })
+        .then(async (r) => {
+          const text = await new Response(r.body).text();
+          return { status: r.status, body: text ? JSON.parse(text) : null };
+        });
+    document.getElementById("hello").onclick = () => show(backend("GET", "/hello"));
+    document.getElementById("notify").onclick = () => show(backend("POST", "/notify"));
     return;
   }
   setTitle("Demo");

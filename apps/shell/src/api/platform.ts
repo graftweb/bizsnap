@@ -1,0 +1,159 @@
+/*
+ * What the Shell keeps in the platform app (bizsnap.platform): the user's preferences (GET /prefs, PUT /prefs/{key})
+ * and the business audit entries apps report from their front ends (POST /audit).
+ */
+import type { Backend } from "../graft/backend";
+import { DEFAULT_PREFS, type DashboardItem, type Prefs, type ShellAuditEntry, type ThemePreference } from "./types";
+
+export const PLATFORM_APP = "bizsnap.platform";
+
+interface PrefRecord {
+  key: string;
+  value: unknown;
+  revision: number;
+  updatedAt?: string;
+}
+
+/** The preference keys the Shell uses, and what each holds. */
+interface PrefValues {
+  theme: ThemePreference;
+  locale: string | null;
+  sidebar: { pinned: string[]; collapsed?: boolean };
+  dashboard: { items: DashboardItem[] };
+}
+type PrefKey = keyof PrefValues;
+const KEYS: PrefKey[] = ["theme", "locale", "sidebar", "dashboard"];
+
+export class PlatformError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PlatformError";
+  }
+}
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    throw new PlatformError(res.status, body?.error?.message ?? res.statusText ?? "HTTP " + res.status);
+  }
+  return (await res.json()) as T;
+}
+
+function toValues(p: Prefs): PrefValues {
+  return {
+    theme: p.theme,
+    locale: p.locale ?? null,
+    sidebar: { pinned: p.pinned, ...(p.sidebarCollapsed !== undefined ? { collapsed: p.sidebarCollapsed } : {}) },
+    dashboard: { items: p.dashboard ?? [] },
+  };
+}
+
+/** Preferences from stored values; anything malformed is left at its default. */
+export function prefsFrom(values: Partial<Record<string, unknown>>): Prefs {
+  const out: Prefs = { ...DEFAULT_PREFS, pinned: [] };
+  const theme = values.theme;
+  if (theme === "light" || theme === "dark" || theme === "system") out.theme = theme;
+  if (typeof values.locale === "string" && values.locale) out.locale = values.locale;
+  const sidebar = values.sidebar as Partial<PrefValues["sidebar"]> | undefined;
+  if (sidebar && typeof sidebar === "object") {
+    if (Array.isArray(sidebar.pinned)) out.pinned = sidebar.pinned.filter((k): k is string => typeof k === "string");
+    if (typeof sidebar.collapsed === "boolean") out.sidebarCollapsed = sidebar.collapsed;
+  }
+  const dashboard = values.dashboard as Partial<PrefValues["dashboard"]> | undefined;
+  if (dashboard && typeof dashboard === "object" && Array.isArray(dashboard.items)) out.dashboard = dashboard.items as DashboardItem[];
+  return out;
+}
+
+/** The user's preferences in the platform app. Only keys that changed are written. */
+export class PlatformPrefs {
+  #revisions = new Map<string, number>();
+  #saved = new Map<string, string>();
+
+  constructor(private readonly backend: Backend) {}
+
+  async load(): Promise<Prefs> {
+    const { items } = await json<{ items: PrefRecord[] }>(await this.backend.fetch("/prefs"));
+    const values: Record<string, unknown> = {};
+    for (const r of items) {
+      if (!KEYS.includes(r.key as PrefKey)) continue;
+      values[r.key] = r.value;
+      this.#revisions.set(r.key, r.revision);
+      this.#saved.set(r.key, JSON.stringify(r.value));
+    }
+    // What the administrator set up for the user's roles, where the user has nothing of their own yet.
+    for (const key of ["sidebar", "dashboard"] as const) {
+      if (key in values) continue;
+      const d = await this.backend
+        .fetch("/prefs/defaults?key=" + key)
+        .then((r) => json<{ items: { value: unknown }[] }>(r))
+        .catch(() => undefined);
+      if (d?.items[0]) values[key] = d.items[0].value;
+    }
+    return prefsFrom(values);
+  }
+
+  async save(prefs: Prefs): Promise<Prefs> {
+    const values = toValues(prefs);
+    for (const key of KEYS) {
+      const body = JSON.stringify(values[key]);
+      if (this.#saved.get(key) === body) continue;
+      await this.#put(key, values[key], body);
+    }
+    return prefs;
+  }
+
+  /** The keys another session changed: read again. */
+  async reload(): Promise<Prefs> {
+    return this.load();
+  }
+
+  async #put(key: string, value: unknown, body: string): Promise<void> {
+    const send = () => {
+      const rev = this.#revisions.get(key);
+      return this.backend.fetch("/prefs/" + key, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(rev === undefined ? { value } : { value, revision: rev }),
+      });
+    };
+    let res = await send();
+    if (res.status === 409) {
+      // Another session wrote it: the user's latest choice wins, on top of that revision.
+      await res.body?.cancel();
+      const { items } = await json<{ items: PrefRecord[] }>(await this.backend.fetch("/prefs"));
+      const current = items.find((r) => r.key === key);
+      if (current) this.#revisions.set(key, current.revision);
+      else this.#revisions.delete(key);
+      res = await send();
+    }
+    const rec = await json<PrefRecord>(res);
+    this.#revisions.set(key, rec.revision);
+    this.#saved.set(key, body);
+  }
+}
+
+/**
+ * Sends audit entries to the platform app, each with a token for the app that reported it (the platform takes the
+ * app from the token, not from the entry). Entries the platform refuses (4xx) are dropped; returns those to send
+ * again (a backend error, the gateway out of reach).
+ */
+export async function sendAudit(backendFor: (appId: string) => Backend, entries: ShellAuditEntry[]): Promise<ShellAuditEntry[]> {
+  const failed: ShellAuditEntry[] = [];
+  for (const e of entries) {
+    const body: Record<string, unknown> = { action: e.action };
+    if (e.target) body.target = e.target;
+    if (e.data) body.data = e.data;
+    try {
+      const res = await backendFor(e.appId).fetch("/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      await res.body?.cancel();
+      if (res.status >= 500) failed.push(e);
+      else if (!res.ok) console.warn("bizsnap: the platform refused an audit entry of " + e.appId, res.status);
+    } catch {
+      failed.push(e);
+    }
+  }
+  return failed;
+}

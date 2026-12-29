@@ -1,6 +1,6 @@
+import { Sheet, SheetContent, SheetTitle } from "@bizsnap/ui/components";
 import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
 import { useShell } from "../shell/context";
 import { BottomNav } from "./BottomNav";
 import { Sidebar, SidebarItems } from "./Sidebar";
