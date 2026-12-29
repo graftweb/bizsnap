@@ -17,7 +17,7 @@ export function Component() {
   // Unsaved changes: ask before leaving, including the Shell's back button (the Shell's history is the app's).
   const blocker = useBlocker(dirty);
   if (blocker.state === "blocked") {
-    void ui.confirm.with({ timeoutMs: 0 })({ title: t.cancel + "?", destructive: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
+    void ui.confirm({ title: t.cancel + "?", destructive: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
   }
 
   const submit = async (e: FormEvent) => {

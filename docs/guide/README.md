@@ -25,7 +25,7 @@
 
 ## 2. 身份与 claims
 
-**前端**：`useRemote("host", User).me()` 返回当前用户的显示信息（`id`、`name`、`locale`、`timeZone`、`roles`、`tenant`），不含任何凭据。前端拿到的信息只用于显示，不用于授权判断。
+**前端**：`useRemote("host", User).me()` 返回当前用户的显示信息（`id`、`name`、`locale`、`timeZone`、`roles`、`tenant`），不含任何凭据。只需要显示名和时区时，直接读 Graft 的 `app.context.user`（`{ id, displayName, avatar? }`）和 `app.context.timeZone`，不必调用。前端拿到的信息只用于显示，不用于授权判断。
 
 **后端**：每个请求的 `ctx.principal` 由网关根据 Host 签发的断言计算，App 不能伪造：`userId`（当前用户）、`appId`（发起调用的 App）、`scopes`（最终生效的 scope）、`claims`（Host 写入的用户信息）。不得从请求参数中读取用户 id。
 
@@ -52,11 +52,11 @@ BizSnap 有三类权限：
 
 - 同一个包内的 App 互相调用不需要委托权限，由角色决定。
 - 平台的敏感 scope（通知、审计、用户目录等）不会被自动信任，必须在 `bizsnap.json` 的 `delegated` 中写明理由（安装界面展示给管理员，弹窗展示给用户）。
-- **前端**：`Perm.check([...])` 只查询，不询问；`Perm.request([...], { reason })` 由 Host 弹窗询问用户（调用时设 `timeoutMs: 0`）；`Perm` 的 `changed` 事件在用户允许或撤销后到达。
+- **前端**：`Perm.check([...])` 只查询，不询问；`Perm.request([...], { reason })` 由 Host 弹窗询问用户（等待用户回答，不会超时）；`Perm` 的 `changed` 事件在用户允许或撤销后到达。
 - **后端**：缺少用户委托权限时返回 `403`，错误码 `BIZSNAP_PERMISSION_REQUIRED`，响应体列出权限全名（如 `app:bizsnap.platform:notify.send`）。Shell 的 `rootstock.fetch` 代理看到它后弹窗询问用户，同意后重试一次。因此前端对可能触发询问的调用应不设超时（`backend(app, { timeoutMs: 0 })`）。
   - 平台 App 与 Host 在缺少权限时自己返回该响应；`@bizsnap/server-sdk` 的调用会抛出 `PermissionRequiredError`，路由返回它的 `toResponse()` 即可原样透传。
   - 已知缺少时直接返回 `needDelegation([...])`。
-  - 调用其他 App 收到 Rootstock 的 `E_FORBIDDEN`（`detail.missing` 为对方的本地 scope 名）时，用 `fromRootstock(appId, res)` 转成全名的权限请求。
+  - 调用其他 App 收到 Rootstock 的拒绝（`detail.permissions` 为全名、`detail.reason` 为 `consent` 或 `ceiling`，或 `detail.missing` 为对方的本地 scope 名）时，用 `fromRootstock(appId, res)` 转成全名的权限请求。
   - `E_SCOPE_NOT_GRANTED` 表示管理员的 grant 中没有这项权限，弹窗无法解决，不要转换，应记录日志并返回错误。
   - 会重试，所以只能在**修改数据之前**要求权限，否则重试会重复修改。修改之后的通知、审计用 `ctx.waitUntil` 发送，失败只记日志。
 - 不得绘制自己的授权或登录弹窗。

@@ -1,5 +1,6 @@
 /*
- * BizSnap design tokens, v1. Light values on :root, dark values on .dark.
+ * BizSnap design tokens, v1. Light values on :root, dark values on .dark. In an app, Graft's runtime origin sets
+ * data-graft-theme on <html> before the first paint, so the dark values apply before the app connects too.
  *
  * In an app or the Shell, after Tailwind:
  *   @import "tailwindcss";
@@ -15,7 +16,7 @@
 
 @source "../dist";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, [data-graft-theme="dark"], [data-graft-theme="dark"] *));
 
 :root {
   --bs-tokens-version: 1;
@@ -133,6 +134,7 @@
   }
 }
 
+:root[data-graft-theme="dark"],
 .dark {
   --background: oklch(0.16 0.01 265);
   --foreground: oklch(0.96 0.005 265);
@@ -194,6 +196,7 @@
 
 /* Subtle backgrounds of the status colours: alerts, light badges, highlighted rows. */
 :root,
+:root[data-graft-theme="dark"],
 .dark {
   --bs-success-subtle: color-mix(in oklab, var(--bs-success) var(--bs-subtle-mix), var(--background));
   --bs-warning-subtle: color-mix(in oklab, var(--bs-warning) var(--bs-subtle-mix), var(--background));

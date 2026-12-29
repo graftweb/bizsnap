@@ -39,7 +39,7 @@ export function Component() {
   // A destructive action asks first. The Shell's confirm covers the whole page; an AlertDialog of the app's own
   // would cover only the app's area, which is fine too for actions that stay within the app.
   const remove = async () => {
-    if (!(await ui.confirm.with({ timeoutMs: 0 })({ title: t.deleteTitle, description: t.deleteDescription, confirmLabel: t.delete, destructive: true }))) return;
+    if (!(await ui.confirm({ title: t.deleteTitle, description: t.deleteDescription, confirmLabel: t.delete, destructive: true }))) return;
     deleteOrder(order.id);
     void ui.toast({ title: t.deleted, level: "success" });
     navigate("/", { replace: true });

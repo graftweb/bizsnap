@@ -118,7 +118,7 @@ export const Perm = defineContract("bizsnap.perm", {
     check: method<(permissions: string[]) => Record<string, boolean>>(),
     /**
      * Asks the user, in a dialog the Shell draws, for the permissions the app does not have yet. Permissions the
-     * administrator or the user already allowed are granted silently. Call it with timeoutMs: 0: it waits for the user.
+     * administrator or the user already allowed are granted silently. It waits for the user: no timeout applies.
      */
     request: method<(permissions: string[], options?: { reason?: string }) => PermissionResult>(),
   },

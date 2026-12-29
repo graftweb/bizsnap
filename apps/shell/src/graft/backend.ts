@@ -2,11 +2,12 @@
  * Apps reach their Rootstock backends through the Shell: the host method rootstock.fetch, with the wire format of
  * @graftweb/rootstock-graft, so an app calls it with backend(app).fetch from @graftweb/rootstock-graft/app. The
  * calling app is Graft's ctx.caller; the host backend signs it into the token as azp. On top of what
- * rootstock-graft's own proxy does, a 403 BIZSNAP_PERMISSION_REQUIRED goes through the permission broker and the
- * request is sent again once when the user allowed something.
+ * rootstock-graft's own proxy does, a 403 that names permissions the user may allow (BIZSNAP_PERMISSION_REQUIRED from
+ * a backend, Rootstock's E_CONSENT_REQUIRED or E_FORBIDDEN with detail.permissions from the gateway) goes through the
+ * permission broker, and the request is sent again once when the user allowed something.
  */
 import { APP_ID_PATTERN } from "@bizsnap/manifest";
-import { requiredPermissions, type PermissionResult } from "@bizsnap/sdk";
+import { deniedPermissions, requiredPermissions, type PermissionResult } from "@bizsnap/sdk";
 import type { GraftHost } from "@graftweb/host";
 import { GraftError, type CallContext } from "@graftweb/protocol";
 import type { TokenResponse } from "../api/types";
@@ -148,10 +149,7 @@ export function exposeBackendProxy(host: Pick<GraftHost, "expose">, o: BackendPr
   const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const maxUpload = o.maxUploadBytes ?? 32 * 1024 * 1024;
 
-  const impl = async (...raw: unknown[]): Promise<FetchResponse> => {
-    // Graft passes the call context after the arguments the caller sent.
-    const ctx = raw.pop() as CallContext;
-    const req = raw[0] as FetchRequest | undefined;
+  const impl = async (ctx: CallContext, req: FetchRequest | undefined): Promise<FetchResponse> => {
     if (ctx.caller.kind !== "app") throw new GraftError("E_ACCESS_DENIED", "only apps call " + FETCH_METHOD);
     const azp = ctx.caller.appId;
     if (!req || typeof req !== "object") throw new GraftError("E_ACCESS_DENIED", FETCH_METHOD + " takes { target?, method?, path, headers?, body? }");
@@ -198,7 +196,8 @@ export function exposeBackendProxy(host: Pick<GraftHost, "expose">, o: BackendPr
     if (res.status === 403) {
       const text = await errorText(res);
       if (text === undefined) return wire(res, method);
-      const wanted = requiredPermissions(safeJson(text));
+      const body = safeJson(text);
+      const wanted = requiredPermissions(body) ?? deniedPermissions(body);
       if (wanted && wanted.length > 0) {
         const r = await Promise.resolve()
           .then(() => o.request(azp, wanted))
@@ -214,6 +213,7 @@ export function exposeBackendProxy(host: Pick<GraftHost, "expose">, o: BackendPr
   };
 
   return host.expose(FETCH_METHOD, impl, {
+    context: "first",
     description:
       "Call the app's backend on Rootstock (or another app's, with target). Returns { status, statusText, headers, body }; the body streams. The Shell vouches for the calling app and asks the user for permissions a backend says it needs. Apps use backend(app).fetch from @graftweb/rootstock-graft/app.",
   });

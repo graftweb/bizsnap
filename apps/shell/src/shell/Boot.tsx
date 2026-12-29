@@ -15,7 +15,7 @@ import { AuditSink } from "../graft/audit";
 import { exposeBackendProxy, TokenCache } from "../graft/backend";
 import { syncCatalog, type SyncAction } from "../graft/catalog-sync";
 import { exposeShellContracts, type WidgetFrame } from "../graft/contracts";
-import { createShellHost } from "../graft/host";
+import { createShellHost, userContext } from "../graft/host";
 import { resolveNavTarget } from "../graft/nav";
 import { PermissionBroker } from "../graft/permissions";
 import { translator, uiLocale, type MessageKey } from "../i18n";
@@ -150,7 +150,7 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
   useEffect(() => {
     let created: GraftHost | undefined;
     let live = true;
-    createShellHost({ index: () => indexRef.current, theme: { mode: theme, tokens: themeTokens }, locale }).then(
+    createShellHost({ index: () => indexRef.current, theme: { mode: theme, tokens: themeTokens }, locale, user: session.user }).then(
       (h) => {
         created = h;
         // Graft's debug handle (globalThis.__GRAFT__, the last host created), for the console and the end-to-end
@@ -171,7 +171,7 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
       hostRef.current = null;
       void created?.dispose();
     };
-    // The host keeps up with theme and locale through setContext below.
+    // The host keeps up with theme, locale and user through setContext below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -329,6 +329,10 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     document.documentElement.lang = locale;
     host?.setContext({ locale });
   }, [host, locale]);
+  const user = session.user;
+  useEffect(() => {
+    host?.setContext(userContext(user));
+  }, [host, user]);
 
   // ⌘K / Ctrl+K on the Shell page; an app forwards it with bizsnap.ui.shortcut.
   useEffect(() => {

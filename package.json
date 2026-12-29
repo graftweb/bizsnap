@@ -24,8 +24,11 @@
     "backup": "node scripts/backup.mjs"
   },
   "devDependencies": {
+    "@graftweb/rootstock-cli": "^0.3.0",
+    "@graftweb/rootstock-server": "^0.3.0",
     "@types/node": "^22.20.8",
     "typescript": "^5.9.0",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "workerd": "^1.20261223.1"
   }
 }

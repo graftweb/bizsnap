@@ -1,4 +1,4 @@
-import { permissionRequired, requiredPermissions, PERMISSION_REQUIRED } from "@bizsnap/sdk";
+import { deniedPermissions, permissionRequired, requiredPermissions, PERMISSION_REQUIRED } from "@bizsnap/sdk";
 
 export { PERMISSION_REQUIRED, permissionRequired, requiredPermissions };
 
@@ -28,10 +28,13 @@ export function needDelegation(permissions: string[], message?: string): Respons
 
 /**
  * Another app's answer, as the front end should see it. A BizSnap permission request passes as it is. Rootstock's
- * E_FORBIDDEN from the other app (its requireScope, with detail.missing in its own scope names) becomes a permission
- * request with full names, so that the Shell can ask the user. When the user allowed none of the other app's scopes
- * yet, the gateway itself refuses, without saying which are missing: `needs` names them (local names of that app).
- * Anything else is returned unchanged.
+ * refusals that name what the user may allow become a permission request with full names, so that the Shell can ask
+ * the user: detail.permissions with reason consent or ceiling (the Host puts what the user allowed into the ceiling of
+ * the user's token; see deniedPermissions), and E_FORBIDDEN from the other app's requireScope, with detail.missing in
+ * its own scope names. A gateway before Rootstock 0.3 refuses with E_FORBIDDEN and no detail when the user allowed none
+ * of the target's scopes: `needs` names them (local names of that app). Anything else, such as a missing grant (for an
+ * administrator) or the gateway's reason principal (the target offers no such scope to this kind of caller), is
+ * returned unchanged.
  *
  *   const res = await fromRootstock("acme.crm.web", await env.RS.app("acme.crm.web").fetch("/deals"), { needs: ["deals.read"] });
  */
@@ -44,12 +47,19 @@ export async function fromRootstock(appId: string, res: Response, options: { nee
     return res;
   }
   if (requiredPermissions(body)) return res;
-  const e = (body as { error?: { code?: unknown; detail?: { missing?: unknown } } }).error;
-  const missing = e?.detail?.missing;
+  const named = deniedPermissions(body);
+  if (named) return needDelegation(named);
+  const e = (body as { error?: { code?: unknown; detail?: { missing?: unknown; reason?: unknown } } }).error;
   if (e?.code !== "E_FORBIDDEN") return res;
-  if (Array.isArray(missing) && missing.length > 0 && missing.every((m) => typeof m === "string")) return needDelegation(missing.map((m) => `app:${appId}:${m}`));
-  if (options.needs?.length) return needDelegation(options.needs.map((m) => `app:${appId}:${m}`));
+  // The other app's requireScope. Behind a gateway before Rootstock 0.3, a 0.3 SDK reports every missing scope with
+  // reason principal, so detail.missing is read whatever the reason.
+  if (isNames(e.detail?.missing)) return needDelegation(e.detail.missing.map((m) => `app:${appId}:${m}`));
+  if (e.detail?.reason === undefined && options.needs?.length) return needDelegation(options.needs.map((m) => `app:${appId}:${m}`));
   return res;
+}
+
+function isNames(v: unknown): v is string[] {
+  return Array.isArray(v) && v.length > 0 && v.every((m) => typeof m === "string");
 }
 
 /** Throws PermissionRequiredError when a response is a permission request. */

@@ -15,7 +15,6 @@ function baseId(appId: string): string {
 /**
  * Whether one app may call another app's methods or subscribe to its events: apps of the same package may, and an
  * app may reach the apps of a package its own package requires. The host's methods check their callers themselves.
- * Synchronous on purpose: Graft's router treats anything but false as allowed.
  */
 export function appMayReach(index: CatalogIndex, from: string, to: string): boolean {
   const a = index.appPackage.get(baseId(from));

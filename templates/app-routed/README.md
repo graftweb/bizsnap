@@ -19,5 +19,5 @@ Things to keep when you change it:
 
 - State a user may want to share (search, filters, page, tab) goes in the URL (`useSearchParams`).
 - Every page starts with `Page` and `PageHeader`; `PageHeader` sets the document title, which the Shell shows.
-- Destructive actions ask first (`ui.confirm`, drawn by the Shell, waits for the user: call it with `timeoutMs: 0`); results show as Shell toasts (`ui.toast`).
+- Destructive actions ask first (`ui.confirm`, drawn by the Shell, waits for the user); results show as Shell toasts (`ui.toast`).
 - A form with unsaved changes blocks leaving (`useBlocker`): the Shell's back button goes through the app's history too.

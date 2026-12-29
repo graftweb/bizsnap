@@ -1,4 +1,5 @@
-import { createHost, DEFAULT_RUNTIME_ORIGIN, type GraftHost } from "@graftweb/host";
+import { createHost, DEFAULT_RUNTIME_ORIGIN, type GraftHost, type HostContext } from "@graftweb/host";
+import type { UserInfo } from "@bizsnap/sdk";
 import { runtimeOrigin } from "virtual:graft/runtime";
 import type { CatalogIndex } from "../catalog";
 import { shellPolicy } from "./policy";
@@ -7,9 +8,25 @@ export interface ShellHostOptions {
   index: () => CatalogIndex;
   theme: { mode: "light" | "dark"; tokens?: Record<string, string> };
   locale: string;
+  user: UserInfo;
 }
 
-/** How long the Shell lets a call wait, at most: a permission dialog waits for the user. */
+/** What apps see of the signed-in user in Graft's context: display information and the time zone. */
+export function userContext(u: UserInfo): Pick<HostContext, "user" | "timeZone"> {
+  return { user: { id: u.id, displayName: u.name, ...(u.avatarUrl ? { avatar: u.avatarUrl } : {}) }, ...(validTimeZone(u.timeZone) ? { timeZone: u.timeZone } : {}) };
+}
+
+function validTimeZone(tz: string | undefined): boolean {
+  if (!tz) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How long the Shell lets a call wait, at most: a backend call may wait while the Shell asks the user. */
 export const MAX_CALL_MS = 10 * 60_000;
 
 /** How many app documents may run at once before the least recently used hibernate: fewer on small screens. */
@@ -29,8 +46,8 @@ export function createShellHost(o: ShellHostOptions): Promise<GraftHost> {
     runtime: { origin, ...(salt ? { originSalt: salt } : {}) },
     theme: o.theme,
     locale: o.locale,
+    ...userContext(o.user),
     policy: {
-      // Synchronous: Graft's router takes anything but false, a Promise included, as allowed.
       canCall: policy.canCall,
       canSubscribe: policy.canSubscribe,
       maxTimeoutMs: MAX_CALL_MS,

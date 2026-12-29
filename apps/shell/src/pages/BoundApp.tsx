@@ -44,33 +44,25 @@ function MountedApp({ route }: { route: IndexedRoute }) {
 
   if (status === "pending") return <AppSkeleton label={t("app.loading")} />;
   if (status === "failed") return <AppFailed message={error} />;
-  // GraftApp sets position: relative on its root, so the absolute box is a wrapper.
   return (
-    <div className="absolute inset-0">
-      <GraftApp
-        appId={route.app}
-        keepAlive
-        title={name}
-        className="size-full"
-        bind={{
-          path: route.path,
-          adapter,
-          title: route.title !== false,
-          ...(route.scope ? { scope: route.scope } : {}),
-          // The side panel's parameter is the Shell's.
-          hostParams: [...(route.hostParams ?? []), ...PANEL_HOST_PARAMS],
-        }}
-        autoRestart={1}
-        fallback={<AppSkeleton label={t("app.loading")} />}
-        errorFallback={(e, retry) => (
-          <AppFailed
-            message={(e as Error)?.message ?? String(e)}
-            retry={retry}
-          />
-        )}
-        onReady={onReady}
-      />
-    </div>
+    <GraftApp
+      appId={route.app}
+      keepAlive
+      title={name}
+      className="absolute inset-0"
+      bind={{
+        path: route.path,
+        adapter,
+        title: route.title !== false,
+        ...(route.scope ? { scope: route.scope } : {}),
+        // The side panel's parameter is the Shell's.
+        hostParams: [...(route.hostParams ?? []), ...PANEL_HOST_PARAMS],
+      }}
+      autoRestart={1}
+      fallback={<AppSkeleton label={t("app.loading")} />}
+      errorFallback={(e, retry) => <AppFailed message={(e as Error)?.message ?? String(e)} retry={retry} />}
+      onReady={onReady}
+    />
   );
 }
 
