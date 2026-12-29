@@ -13,6 +13,7 @@ import { newId } from "../crypto.js";
 import { conflict, HttpError } from "../errors.js";
 import { getTenantRow, iso, type TenantRow } from "../model.js";
 import { adminClient } from "../rootstock.js";
+import { publish } from "../hub/publish.js";
 import { grantFor, offlineRequested, plan as makePlan, toGrant, type InstallPlan } from "./plan.js";
 import { installedPackages, loadVersion, setInstall, type Loaded, type VersionApps } from "./store.js";
 
@@ -261,7 +262,7 @@ function ignoreMissing(e: unknown): void {
   throw e;
 }
 
-async function waitActive(admin: Awaited<ReturnType<typeof adminClient>>, appId: string, d: { id: string; status: string; error?: { code: string; message: string } }) {
+export async function waitActive(admin: Awaited<ReturnType<typeof adminClient>>, appId: string, d: { id: string; status: string; error?: { code: string; message: string } }) {
   const until = Date.now() + DEPLOY_WAIT_MS;
   let cur = d;
   while (cur.status !== "active" && cur.status !== "failed") {
@@ -369,6 +370,12 @@ async function writeCatalog(r: Run): Promise<void> {
   writes.push(stmt(db, "UPDATE tenants SET catalog_revision = catalog_revision + 1 WHERE id = ?", t));
   writes.push(stmt(db, "INSERT INTO audit (tenant_id, at, action, actor_type, actor_id, target, data) VALUES (?, ?, ?, 'user', ?, ?, ?)", t, now, "package." + r.job.kind, r.job.started_by, JSON.stringify({ type: "package", id: m.id, label: m.version }), JSON.stringify({ version: m.version, from: r.job.from_version, preTrusted: r.input.preTrusted, approved: r.input.approve })));
   await db.batch(writes);
+  await catalogChanged(r.env, t);
+}
+
+async function catalogChanged(env: Env, tenantId: string): Promise<void> {
+  const rev = await first<{ catalog_revision: number }>(env.DB, "SELECT catalog_revision FROM tenants WHERE id = ?", tenantId);
+  await publish(env, tenantId, { to: { all: true }, event: "catalog.changed", data: { revision: rev?.catalog_revision ?? 0 } });
 }
 
 export async function removeCatalog(env: Env, t: TenantRow, packageId: string, appIds: string[]): Promise<void> {
@@ -380,5 +387,6 @@ export async function removeCatalog(env: Env, t: TenantRow, packageId: string, a
     stmt(db, "DELETE FROM installs WHERE tenant_id = ? AND package_id = ?", t.id, packageId),
     stmt(db, "UPDATE tenants SET catalog_revision = catalog_revision + 1 WHERE id = ?", t.id),
   ]);
+  await catalogChanged(env, t.id);
 }
 

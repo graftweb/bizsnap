@@ -1,7 +1,7 @@
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { Ctx } from "./context.js";
 import { randomToken, sha256Hex } from "./crypto.js";
-import { first, run } from "./db.js";
+import { all, first, run } from "./db.js";
 
 const DAY = 86_400_000;
 export const SESSION_IDLE_MS = 7 * DAY;
@@ -56,7 +56,8 @@ export async function endSession(c: Ctx, hash: string): Promise<void> {
   deleteCookie(c, cookieName(c), { path: "/", secure: secure(c) });
 }
 
-/** Ends every session of a user, except one. */
-export async function endUserSessions(db: D1Database, tenantId: string, userId: string, except?: string): Promise<void> {
-  await run(db, "DELETE FROM sessions WHERE tenant_id = ? AND user_id = ? AND token_hash != ?", tenantId, userId, except ?? "");
+/** Ends every session of a user, except one; resolves with the ended sessions' hashes. */
+export async function endUserSessions(db: D1Database, tenantId: string, userId: string, except?: string): Promise<string[]> {
+  const rows = await all<{ token_hash: string }>(db, "DELETE FROM sessions WHERE tenant_id = ? AND user_id = ? AND token_hash != ? RETURNING token_hash", tenantId, userId, except ?? "");
+  return rows.map((r) => r.token_hash);
 }

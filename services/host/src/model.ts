@@ -118,3 +118,7 @@ export const getTenantRow = (db: D1Database, tenantId: string) => first<TenantRo
 export async function packageApps(db: D1Database, tenantId: string, appId: string): Promise<string[]> {
   return (await all<{ app_id: string }>(db, "SELECT b.app_id FROM apps a JOIN apps b ON b.tenant_id = a.tenant_id AND b.package_id = a.package_id AND b.app_id != a.app_id WHERE a.tenant_id = ? AND a.app_id = ? ORDER BY b.app_id", tenantId, appId)).map((r) => r.app_id);
 }
+
+export async function userOrgUnits(db: D1Database, tenantId: string, userId: string): Promise<string[]> {
+  return (await all<{ unit_id: string }>(db, "SELECT unit_id FROM user_org_units WHERE tenant_id = ? AND user_id = ? ORDER BY unit_id", tenantId, userId)).map((r) => r.unit_id);
+}

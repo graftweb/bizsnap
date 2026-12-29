@@ -7,10 +7,11 @@ import { all, first, run, stmt } from "../db.js";
 import { syncUserOfflineConsents } from "../delegation.js";
 import { conflict, invalid, notFound } from "../errors.js";
 import { admin, authed, jsonBody } from "../middleware.js";
-import { getUser, iso, userRoles, type UserRow } from "../model.js";
+import { getUser, iso, userOrgUnits, userRoles, type UserRow } from "../model.js";
 import { allows, ADMIN_PERMISSION } from "../rbac.js";
 import { adminClient } from "../rootstock.js";
 import { endUserSessions } from "../session.js";
+import { endLive, publish } from "../hub/publish.js";
 import { int, LOGIN, MIN_PASSWORD, object, optStr, str, strList } from "../validate.js";
 
 async function adminUser(db: D1Database, u: UserRow) {
@@ -20,12 +21,19 @@ async function adminUser(db: D1Database, u: UserRow) {
     name: u.name,
     ...(u.email ? { email: u.email } : {}),
     roles: await userRoles(db, u.tenant_id, u.id),
+    orgUnits: await userOrgUnits(db, u.tenant_id, u.id),
     status: u.status,
     mustChangePassword: u.must_change_password === 1,
     createdAt: iso(u.created_at),
     ...(u.last_login_at ? { lastLoginAt: iso(u.last_login_at) } : {}),
     revision: u.revision,
   };
+}
+
+async function checkUnits(db: D1Database, tenantId: string, units: string[]): Promise<void> {
+  const known = new Set((await all<{ id: string }>(db, "SELECT id FROM org_units WHERE tenant_id = ?", tenantId)).map((r) => r.id));
+  const unknown = units.filter((u) => !known.has(u));
+  if (unknown.length) throw invalid("unknown org units: " + unknown.join(", "), unknown.map((u) => ({ path: "orgUnits", message: "unknown unit " + u })));
 }
 
 async function checkRoles(db: D1Database, tenantId: string, roles: string[]): Promise<void> {
@@ -83,11 +91,14 @@ export const adminUserRoutes = new Hono<AppEnv>()
     const password = str(b, "password", { min: MIN_PASSWORD, max: 1024 });
     const roles = strList(b, "roles", { optional: true, max: 50 }) ?? ["member"];
     await checkRoles(c.env.DB, t.id, roles);
+    const units = strList(b, "orgUnits", { optional: true, max: 50 }) ?? [];
+    await checkUnits(c.env.DB, t.id, units);
     if (await nameTaken(c.env.DB, t.id, [login, ...(email ? [email] : [])])) throw conflict("a user signs in with this login or email already");
     const id = newId();
     await c.env.DB.batch([
       stmt(c.env.DB, "INSERT INTO users (tenant_id, id, login, name, email, must_change_password, password_hash, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)", t.id, id, login, name, email ?? null, await hashPassword(password), Date.now()),
       ...roles.map((r) => stmt(c.env.DB, "INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES (?, ?, ?)", t.id, id, r)),
+      ...units.map((o) => stmt(c.env.DB, "INSERT INTO user_org_units (tenant_id, user_id, unit_id) VALUES (?, ?, ?)", t.id, id, o)),
     ]);
     await audit(c, t.id, { action: "user.create", target: { type: "user", id, label: name }, data: { login, roles } });
     return c.json(await adminUser(c.env.DB, (await getUser(c.env.DB, t.id, id))!), 201);
@@ -104,6 +115,8 @@ export const adminUserRoutes = new Hono<AppEnv>()
     const status = optStr(b, "status", { pattern: /^(active|disabled)$/ }) as "active" | "disabled" | undefined;
     const roles = strList(b, "roles", { optional: true, max: 50 });
     if (roles) await checkRoles(c.env.DB, t.id, roles);
+    const units = strList(b, "orgUnits", { optional: true, max: 50 });
+    if (units) await checkUnits(c.env.DB, t.id, units);
     if (email && email.toLowerCase() !== (u.email ?? "").toLowerCase() && (await nameTaken(c.env.DB, t.id, [email], u.id))) throw conflict("a user signs in with this email already");
     const before = await userRoles(c.env.DB, t.id, u.id);
     if (status === "disabled" || roles !== undefined) {
@@ -128,12 +141,20 @@ export const adminUserRoutes = new Hono<AppEnv>()
       writes.push(stmt(c.env.DB, "DELETE FROM user_roles WHERE tenant_id = ? AND user_id = ?", t.id, u.id));
       for (const r of roles) writes.push(stmt(c.env.DB, "INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES (?, ?, ?)", t.id, u.id, r));
     }
+    if (units) {
+      writes.push(stmt(c.env.DB, "DELETE FROM user_org_units WHERE tenant_id = ? AND user_id = ?", t.id, u.id));
+      for (const o of units) writes.push(stmt(c.env.DB, "INSERT INTO user_org_units (tenant_id, user_id, unit_id) VALUES (?, ?, ?)", t.id, u.id, o));
+    }
     await c.env.DB.batch(writes);
     if (status === "disabled" && u.status !== "disabled") {
       await endUserSessions(c.env.DB, t.id, u.id);
       await revokeRootstock(c, u.id);
+      await endLive(c.env, t.id, { users: [u.id] }, "disabled");
     }
-    if (roles && roles.join() !== before.join()) await syncUserOfflineConsents(c.env, t, u.id);
+    if (roles && roles.join() !== before.join()) {
+      await syncUserOfflineConsents(c.env, t, u.id);
+      await publish(c.env, t.id, { to: { users: [u.id] }, event: "permissions.changed", data: { app: "*", granted: [], revoked: [] } });
+    }
     await audit(c, t.id, { action: "user.update", target: { type: "user", id: u.id, label: name ?? u.name }, data: { ...(name ? { name } : {}), ...(status ? { status } : {}), ...(roles ? { roles, before } : {}) } });
     return c.json(await adminUser(c.env.DB, (await getUser(c.env.DB, t.id, u.id))!));
   })
@@ -144,6 +165,7 @@ export const adminUserRoutes = new Hono<AppEnv>()
     const password = str(b, "password", { min: MIN_PASSWORD, max: 1024 });
     await run(c.env.DB, "UPDATE users SET password_hash = ?, must_change_password = 1, revision = revision + 1 WHERE tenant_id = ? AND id = ?", await hashPassword(password), t.id, u.id);
     await endUserSessions(c.env.DB, t.id, u.id);
+    await endLive(c.env, t.id, { users: [u.id] }, "password");
     await audit(c, t.id, { action: "user.password.reset", target: { type: "user", id: u.id, label: u.name } });
     return c.body(null, 204);
   })
@@ -157,6 +179,7 @@ export const adminUserRoutes = new Hono<AppEnv>()
     const a = await adminClient(c.env, t);
     const purge = await a.purgeUser(u.id).catch((e) => ({ error: String((e as Error)?.message ?? e) }));
     await run(c.env.DB, "DELETE FROM users WHERE tenant_id = ? AND id = ?", t.id, u.id);
+    await endLive(c.env, t.id, { users: [u.id] }, "disabled");
     await audit(c, t.id, { action: "user.delete", target: { type: "user", id: u.id, label: u.name }, data: { login: u.login, purge } });
     return c.body(null, 204);
   });

@@ -270,6 +270,11 @@ const api = router<Env>()
     await env.DB.prepare("DELETE FROM prefs WHERE user_id = ? AND key = ?").bind(requireUser(ctx), ctx.params.key!).run();
     return new Response(null, { status: 204 });
   })
+  .get("/defaults", async (_request, env, ctx) => {
+    hostOnly(ctx);
+    const { results } = await env.DB.prepare("SELECT key, role, value, updated_at FROM defaults ORDER BY key, role").all<{ key: string; role: string; value: string; updated_at: number }>();
+    return Response.json({ items: results.map((r) => ({ key: r.key, ...(r.role ? { role: r.role } : {}), value: JSON.parse(r.value), updatedAt: new Date(r.updated_at).toISOString() })) });
+  })
   .put("/defaults/:key", async (request, env, ctx) => {
     hostOnly(ctx);
     const key = ctx.params.key!;

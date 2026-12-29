@@ -1,11 +1,13 @@
+import platformPackage from "@bizsnap/platform/dist/bizsnap.platform.rootstock";
 import { createApp } from "./app.js";
 import type { Env } from "./env.js";
 
 export type { Env } from "./env.js";
 export type { BizSnapClaims } from "./claims.js";
 export { Installer } from "./installer-object.js";
+export { Hub } from "./hub/object.js";
 
-const app = createApp();
+const app = createApp({ platformPackage: async () => new Uint8Array(platformPackage) });
 
 export default {
   fetch(request: Request, env: Env & { ASSETS?: Fetcher }, ctx: ExecutionContext): Response | Promise<Response> {

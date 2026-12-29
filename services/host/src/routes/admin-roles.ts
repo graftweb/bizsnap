@@ -4,6 +4,7 @@ import { countAdmins } from "../admins.js";
 import type { AppEnv, Ctx } from "../context.js";
 import { all, first, json, run } from "../db.js";
 import { syncUserOfflineConsents } from "../delegation.js";
+import { publish } from "../hub/publish.js";
 import { conflict, invalid, notFound } from "../errors.js";
 import { admin, authed, jsonBody } from "../middleware.js";
 import { roleOut, type RoleRow } from "../model.js";
@@ -29,6 +30,7 @@ async function resyncMembers(c: Ctx, roleId: string): Promise<void> {
   const t = c.get("tenant");
   const users = await all<{ user_id: string }>(c.env.DB, "SELECT user_id FROM user_roles WHERE tenant_id = ? AND role_id = ?", t.id, roleId);
   for (const u of users) await syncUserOfflineConsents(c.env, t, u.user_id);
+  if (users.length) await publish(c.env, t.id, { to: { users: users.map((u) => u.user_id) }, event: "permissions.changed", data: { app: "*", granted: [], revoked: [] } });
 }
 
 export const adminRoleRoutes = new Hono<AppEnv>()

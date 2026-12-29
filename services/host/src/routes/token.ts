@@ -5,7 +5,7 @@ import type { AppEnv } from "../context.js";
 import { delegationState } from "../delegation.js";
 import { forbidden, notFound } from "../errors.js";
 import { authed, jsonBody } from "../middleware.js";
-import { getApp, packageApps, tenantSettings, userRoles } from "../model.js";
+import { getApp, packageApps, tenantSettings, userOrgUnits, userRoles } from "../model.js";
 import { ceiling } from "../rbac.js";
 import { call, gatewayOf, tokenClient } from "../rootstock.js";
 import { object, optStr, str } from "../validate.js";
@@ -25,7 +25,8 @@ export const tokenRoutes = new Hono<AppEnv>().use("*", authed).post("/", async (
   const scope = ceiling({ rbac: c.get("permissions"), target, ...(azp !== undefined ? { azp } : {}), delegation, packageApps: await packageApps(c.env.DB, t.id, actorApp.app_id) });
   if (scope.length === 0) throw forbidden(`the user may not use ${target}`, { target });
   const s = tenantSettings(t);
-  const claims: BizSnapClaims = { name: u.name, roles: await userRoles(c.env.DB, t.id, u.id), locale: u.locale ?? s.defaultLocale, tz: u.time_zone ?? s.defaultTimeZone };
+  const units = await userOrgUnits(c.env.DB, t.id, u.id);
+  const claims: BizSnapClaims = { name: u.name, roles: await userRoles(c.env.DB, t.id, u.id), locale: u.locale ?? s.defaultLocale, tz: u.time_zone ?? s.defaultTimeZone, ...(units.length ? { orgUnits: units } : {}) };
   const tokens = await tokenClient(c.env, t);
   const r = await call(
     tokens.exchange({

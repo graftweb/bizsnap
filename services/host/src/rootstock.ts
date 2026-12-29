@@ -2,7 +2,7 @@
  * The Rootstock side of a tenant: its signing key, the token client (user assertions → access tokens) and the
  * admin client. Clients are kept per isolate.
  */
-import { createAdminClient, createOperatorClient, createTokenClient, importSigningKey, RootstockApiError, type AdminClient, type SigningKey, type TokenClient } from "@graftweb/rootstock-host";
+import { createAdminClient, createOperatorClient, createTokenClient, importSigningKey, RootstockApiError, signAdminJwt, type AdminClient, type SigningKey, type TokenClient } from "@graftweb/rootstock-host";
 import type { HostScopes } from "@graftweb/rootstock-protocol";
 import type { Env } from "./env.js";
 import { HttpError } from "./errors.js";
@@ -20,7 +20,7 @@ export const HOST_SCOPES: HostScopes = {
   push: { description: "Push live events to users", principals: ["app"] },
 };
 
-function fetcherOf(env: Env): typeof fetch {
+export function fetcherOf(env: Env): typeof fetch {
   const binding = env.ROOTSTOCK;
   return binding ? ((input: RequestInfo | URL, init?: RequestInit) => binding.fetch(input as RequestInfo, init as RequestInit)) as typeof fetch : (input, init) => fetch(input, init);
 }
@@ -78,4 +78,16 @@ export async function call<T>(p: Promise<T>): Promise<T> {
   } catch (e) {
     throw upstream(e);
   }
+}
+
+/**
+ * Calls an app's backend through the gateway as the host (an admin JWT: principal "host", every scope), for what
+ * only the host may do there, such as reading the platform app's business audit.
+ */
+export async function asHost(env: Env, t: TenantRow, appId: string, path: string, init: RequestInit = {}): Promise<Response> {
+  const e = entry(env, t);
+  const jwt = await signAdminJwt(await e.key, { tenantId: t.id, url: env.ROOTSTOCK_URL });
+  const headers = new Headers(init.headers);
+  headers.set("authorization", "Bearer " + jwt);
+  return fetcherOf(env)(`${gatewayOf(env, t.id)}/${appId}${path}`, { ...init, headers });
 }

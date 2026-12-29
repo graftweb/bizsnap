@@ -11,6 +11,7 @@ import { plan as makePlan, qualified, type InstallPlan } from "../packages/plan.
 import { compareVersions } from "../packages/semver.js";
 import { getInstall, installedPackages, loadVersion, MAX_PACKAGE_BYTES, storePackage, type Loaded } from "../packages/store.js";
 import { adminClient, call } from "../rootstock.js";
+import { publish } from "../hub/publish.js";
 import { object, strList } from "../validate.js";
 
 /** The plan for installing a version now, with the tenant's current state. */
@@ -204,6 +205,7 @@ export const adminPackageRoutes = new Hono<AppEnv>()
       }),
     ]);
     await audit(c, t.id, { action: "package.delegated", target: { type: "package", id }, data: { preTrusted: list } });
+    await publish(c.env, t.id, ...apps.map((a) => ({ to: { all: true as const }, event: "permissions.changed", data: { app: a.app_id, granted: [], revoked: [] } })));
     return c.body(null, 204);
   });
 

@@ -266,7 +266,7 @@ interface AppPermissions {
 | `event:` | `data`（JSON） | 发往 | Shell 的处理 |
 |---|---|---|---|
 | `catalog.changed` | `{ revision: number }` | 租户内所有会话 | 重新 `GET /api/catalog` 并同步 |
-| `permissions.changed` | `{ app: string; granted: Permission[]; revoked: Permission[] }` | 该用户的所有会话 | 令牌缓存失效；向对应 App 发 `bizsnap.perm.changed` |
+| `permissions.changed` | `{ app: string; granted: Permission[]; revoked: Permission[] }`；`app` 为 `"*"` 表示角色变了，所有 App 都受影响 | 该用户的所有会话；管理员修改预先信任时发给所有会话 | 令牌缓存失效（`"*"` 时全部失效）；向对应 App 发 `bizsnap.perm.changed` |
 | `notification` | `NotificationInfo`（`@bizsnap/sdk`） | 收件人的所有会话 | 显示通知；向相关 App 发 `bizsnap.notify.received` |
 | `prefs.changed` | `{ keys: string[] }` | 该用户的其他会话 | 重新读取偏好（侧边栏、仪表盘、主题） |
 | `session.ended` | `{ reason: "logout" \| "password" \| "disabled" }` | 被影响的会话 | 回到登录页 |
@@ -400,6 +400,29 @@ interface InstallJob {
 - 同一租户同一时刻只能有一个安装任务（`409 E_CONFLICT`）。任务在后台执行，Shell 轮询 `GET /api/admin/jobs/{id}`（建议间隔 1 s）。
 - 执行顺序：后端（按依赖顺序，每个后端依次 `putGrant → putResources → putSecret → putPackage → deploy`）全部成功后再发布前端、写入目录，`catalog.revision` 加 1，推送 `catalog.changed`。失败时对本任务已部署的后端做补偿（新装的卸载，升级的回滚），状态为 `compensated`。
 
+### 7.3a 组织单元
+
+```ts
+interface OrgUnit { id: string; name: string; parentId?: string; members: number }
+```
+
+| 方法与路径 | 请求 | 响应 |
+|---|---|---|
+| `GET /api/admin/org-units` | — | `{ items: OrgUnit[] }` |
+| `POST /api/admin/org-units` | `{ name, parentId? }` | 201 `OrgUnit` |
+| `PATCH /api/admin/org-units/{id}` | `{ name?, parentId?: string \| null }` | `OrgUnit`；形成环时返回 409 |
+| `DELETE /api/admin/org-units/{id}` | — | 204；还有下级单元时返回 409 |
+
+用户所属的单元通过 `POST/PATCH /api/admin/users` 的 `orgUnits: string[]` 设置，`AdminUser` 中也有 `orgUnits`。它们会签进 claims 的 `orgUnits`，供 App 按组织做行级过滤。
+
+### 7.3b 偏好默认值（代理平台 App）
+
+| 方法与路径 | 请求 | 响应 |
+|---|---|---|
+| `GET /api/admin/defaults` | — | `{ items: { key, role?, value, updatedAt }[] }` |
+| `PUT /api/admin/defaults/{key}` | `{ role?: string \| null, value }`（省略 role 表示整个租户的默认值） | 204 |
+| `DELETE /api/admin/defaults/{key}?role=` | — | 204 |
+
 ### 7.4 审计
 
 ```ts
@@ -419,7 +442,7 @@ interface AuditRecord {
 |---|---|
 | `GET /api/admin/audit?source=host\|platform\|business&action=&actor=&app=&from=&to=&cursor=&limit=` | `Page<AuditRecord>` |
 
-`source=platform` 时代理 Rootstock 的 `GET /v1/audit`；`source=business` 时代理 `bizsnap.platform` 的审计查询。
+`source=platform` 时代理 Rootstock 的 `GET /v1/audit`；`source=business` 时以 Host 管理凭据代理 `bizsnap.platform` 的 `GET /audit`（条目多一个 `chain` 字段：请求经过的 App）。
 
 ### 7.5 App 诊断（代理 Rootstock）
 
@@ -459,13 +482,15 @@ App 后端用 `env.RS.host().fetch(path)` 调用，推荐通过 `@bizsnap/server
 | `GET /host/v1/users?q=&ids=a,b&limit=` | `users.read` | `Page<DirectoryUser>` |
 | `GET /host/v1/users/{id}` | `users.read` | `DirectoryUser` |
 | `GET /host/v1/org-units` | `org.read` | `{ items: { id, name, parentId? }[] }` |
-| `POST /host/v1/push` | `push` | `{ userIds: string[]; event: "notification" \| "prefs.changed"; data: unknown }` → 202 |
+| `POST /host/v1/push` | `push` | `{ events: { userId: string; event: "notification" \| "prefs.changed"; data: unknown }[] }`（≤ 500）→ 202。只接受 `bizsnap.platform` 以自身身份调用 |
 
 ```ts
 interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: string; orgUnits?: string[]; status: "active" | "disabled" }
 ```
 
-- 没有对应 scope 时，返回 `403`，响应体是 `permissionRequired(["host:<scope>"])`，方便调用方把它透传给前端，由 Shell 弹窗。
+- 没有对应 scope 时：代用户调用的返回 `403`，响应体是 `permissionRequired(["host:<scope>"])`，方便调用方把它透传给前端，由 Shell 弹窗；以 App 自身身份调用的返回 `403 E_FORBIDDEN`。
+- 令牌带着租户（`tnt`），Host 据此确定租户；SaaS 模式下还要求它与请求的子域名一致。
+- `GET /host/v1/users` 的分页：`?q=` 搜索时按 login 排序，带 `cursor`；`?ids=a,b`（≤ 100）按 id 取，不分页。
 
 ---
 
@@ -473,7 +498,8 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
-| `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password } }` | 201 `TenantInfo`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略），声明 host scopes，并安装平台 App |
+| `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password } }` | 201 `TenantInfo & { platform?: { installed: boolean; version?: string; deployment?: string; error?: string } }`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略），声明 host scopes，最后部署平台 App（失败时租户照常可用，可以重试下一项） |
+| `POST /api/operator/tenants/{id}/platform` | — | 200 `{ version, deployment }`：（重新）部署这个构建自带的平台 App；包没有变化时不产生新部署。升级 Host 后对每个租户调用一次 |
 | `GET /api/operator/tenants` | — | `Page<TenantInfo & { createdAt: Timestamp }>` |
 | `DELETE /api/operator/tenants/{id}` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）和 D1 中的租户数据 |
 
@@ -485,7 +511,9 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 |---|---|---|
 | `DB` | D1 | 主数据库 |
 | `PACKAGES` | R2 | `.bizsnap`、`.graft`、包内静态文件 |
-| `HUB` | Durable Object | 每个租户一个实例，负责 SSE 推送 |
+| `HUB` | Durable Object `Hub` | 每个租户一个实例，负责 SSE 推送 |
+| `INSTALLER` | Durable Object `Installer` | 每个租户一个实例，在 alarm 中执行安装任务 |
+| （模块） | `*.rootstock` 数据模块 | 平台 App 的包（`@bizsnap/platform` 的构建产物）打进 Worker，用于建租户时部署 |
 | `ASSETS` | 静态资源 | Shell 的构建产物 |
 | `TENANT_MODE` | var | `"subdomain"` \| `"single"` \| `"header"`（开发） |
 | `BASE_DOMAIN` | var | SaaS 的根域名 |

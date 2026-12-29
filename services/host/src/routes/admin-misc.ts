@@ -3,11 +3,12 @@ import type { Localized } from "@bizsnap/manifest";
 import { audit } from "../audit.js";
 import type { AppEnv } from "../context.js";
 import { all, json, run } from "../db.js";
-import { invalid } from "../errors.js";
+import { HttpError, invalid } from "../errors.js";
 import { admin, authed, jsonBody } from "../middleware.js";
 import { getTenantRow, iso, tenantInfo, tenantSettings, type TenantSettings } from "../model.js";
 import { ADMIN_PERMISSION } from "../rbac.js";
-import { adminClient, call } from "../rootstock.js";
+import { adminClient, asHost, call } from "../rootstock.js";
+import { PLATFORM_APP } from "@bizsnap/sdk";
 import { isTimeZone } from "./me.js";
 import { int, object, optStr } from "../validate.js";
 
@@ -32,8 +33,33 @@ const timeOf = (v: string | undefined) => {
   return t;
 };
 
+const PREF_KEY = /^[a-z][a-z0-9.-]{0,63}$/;
+
+/** The platform app's answer, passed on; its errors as 502. */
+async function relay(res: Response): Promise<Response> {
+  if (res.status === 204) return new Response(null, { status: 204 });
+  if (!res.ok) throw new HttpError(502, "E_UPSTREAM", "the platform app refused: HTTP " + res.status, { status: res.status, body: await res.text().catch(() => "") });
+  return new Response(res.body, { status: res.status, headers: { "content-type": res.headers.get("content-type") ?? "application/json" } });
+}
+
 export const adminMiscRoutes = new Hono<AppEnv>()
   .use("*", authed, admin)
+  .get("/defaults", async (c) => relay(await asHost(c.env, c.get("tenant"), PLATFORM_APP, "/defaults")))
+  .put("/defaults/:key", async (c) => {
+    const key = c.req.param("key");
+    if (!PREF_KEY.test(key)) throw invalid("not a preference key");
+    const b = object(await jsonBody(c));
+    const res = await relay(await asHost(c.env, c.get("tenant"), PLATFORM_APP, "/defaults/" + key, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: b.role ?? null, value: b.value }) }));
+    await audit(c, c.get("tenant").id, { action: "defaults.put", target: { type: "preference", id: key }, data: { role: b.role ?? null } });
+    return res;
+  })
+  .delete("/defaults/:key", async (c) => {
+    const key = c.req.param("key");
+    const role = c.req.query("role") ?? "";
+    const res = await relay(await asHost(c.env, c.get("tenant"), PLATFORM_APP, "/defaults/" + key + "?role=" + encodeURIComponent(role), { method: "DELETE" }));
+    await audit(c, c.get("tenant").id, { action: "defaults.delete", target: { type: "preference", id: key }, data: { role } });
+    return res;
+  })
   .get("/permissions", async (c) => {
     const apps = await all<{ app_id: string; name: string | null; scopes: string }>(c.env.DB, "SELECT app_id, name, scopes FROM apps WHERE tenant_id = ? AND has_back_end = 1 ORDER BY app_id", c.get("tenant").id);
     const items: { permission: string; app?: string; description?: Localized }[] = [{ permission: ADMIN_PERMISSION, description: { "zh-CN": "管理后台", en: "Administration" } }];
@@ -99,7 +125,17 @@ export const adminMiscRoutes = new Hono<AppEnv>()
       }));
       return c.json({ items, ...(page.items.length === limit && page.items[0] ? { cursor: page.items[0].id } : {}) });
     }
-    if (source !== "host") throw invalid("source is host or platform; business audit comes with the platform app");
+    if (source === "business") {
+      const q = new URLSearchParams({ limit: String(limit) });
+      for (const k of ["action", "app", "actor", "from", "to", "cursor"]) {
+        const v = c.req.query(k);
+        if (v) q.set(k, v);
+      }
+      const res = await asHost(c.env, t, PLATFORM_APP, "/audit?" + q);
+      if (!res.ok) throw new HttpError(502, "E_UPSTREAM", "the platform app did not answer the audit query", { status: res.status });
+      return c.json(await res.json());
+    }
+    if (source !== "host") throw invalid("source is host, platform or business");
     const where = ["tenant_id = ?"];
     const args: (string | number)[] = [t.id];
     const add = (sql: string, v: string | number | undefined) => v !== undefined && v !== "" && (where.push(sql), args.push(v));

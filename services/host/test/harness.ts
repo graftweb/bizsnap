@@ -1,4 +1,5 @@
-import { createApp } from "../src/app.js";
+import { createApp, type AppOptions } from "../src/app.js";
+import { HubCore, type Audience, type HubEvent } from "../src/hub/core.js";
 import type { Env } from "../src/env.js";
 import { createD1 } from "./d1.js";
 import { createR2 } from "./r2.js";
@@ -6,8 +7,32 @@ import { createRootstockStub } from "./rootstock-stub.js";
 
 export const ORIGIN = "http://localhost:8790";
 
-export function createHarness() {
+/** Durable Object namespaces of the hub, on HubCore in this process. */
+export function fakeHubs() {
+  const cores = new Map<string, HubCore>();
+  const core = (name: string) => {
+    let c = cores.get(name);
+    if (!c) cores.set(name, (c = new HubCore()));
+    return c;
+  };
+  const ns = {
+    idFromName: (name: string) => name,
+    get: (name: string) => ({
+      async fetch(request: Request) {
+        const url = new URL(request.url);
+        const stream = core(name).connect(url.searchParams.get("user")!, url.searchParams.get("session")!, request.headers.get("last-event-id") ?? undefined);
+        return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+      },
+      publish: async (events: HubEvent[]) => core(name).publish(events),
+      disconnect: async (to: Audience) => core(name).disconnect(to),
+    }),
+  };
+  return { ns: ns as unknown as DurableObjectNamespace, core };
+}
+
+export function createHarness(options: AppOptions = {}) {
   const rootstock = createRootstockStub();
+  const hubs = fakeHubs();
   const env: Env = {
     DB: createD1(),
     PACKAGES: createR2(),
@@ -20,8 +45,9 @@ export function createHarness() {
     ROOTSTOCK_OPERATOR_KEY: "rs-operator-key",
     KEY_ENCRYPTION_KEY: "k".repeat(40),
     ROOTSTOCK: rootstock.fetcher,
+    HUB: hubs.ns,
   };
-  const app = createApp();
+  const app = createApp(options);
   /** Background work (install jobs) of every request, to await in tests. */
   const pending: Promise<unknown>[] = [];
   const settle = async () => {
@@ -62,5 +88,5 @@ export function createHarness() {
       .run();
   }
 
-  return { env, app, rootstock, request, createTenant, login, installApp, settle };
+  return { env, app, rootstock, hubs, request, createTenant, login, installApp, settle };
 }

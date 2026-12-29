@@ -13,9 +13,17 @@
     { "binding": "PACKAGES", "bucket_name": "bizsnap-packages" }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "INSTALLER", "class_name": "Installer" }]
+    "bindings": [
+      { "name": "INSTALLER", "class_name": "Installer" },
+      { "name": "HUB", "class_name": "Hub" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Installer"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Installer"] },
+    { "tag": "v2", "new_sqlite_classes": ["Hub"] }
+  ],
+  // The platform app's package, built by npm run build (platform/bizsnap-platform), bundled into the Worker.
+  "rules": [{ "type": "Data", "globs": ["**/*.rootstock"], "fallthrough": false }],
   "vars": {
     // "subdomain" (SaaS: <tenant>.<BASE_DOMAIN>), "single" (one company) or "header" (development).
     "TENANT_MODE": "header",
