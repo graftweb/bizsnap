@@ -12,9 +12,6 @@ const hostUrl = process.env.BIZSNAP_HOST_URL;
 export default defineConfig({
   plugins: [react(), tailwind(), graftRuntime(), devPackages()],
   resolve: {
-    // npm hoists @graftweb/react to the workspace root but may leave its peer @graftweb/host here: resolve them
-    // from this package, once.
-    dedupe: ["@graftweb/host", "@graftweb/app", "@graftweb/protocol", "react", "react-dom"],
     alias: {
       "@": here("./src"),
       "@bizsnap/manifest": here("../../packages/manifest/src/index.ts"),
