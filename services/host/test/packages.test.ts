@@ -53,6 +53,11 @@ describe("upload and plan", () => {
     expect(r.json.error.code).toBe("E_PACKAGE_INVALID");
   });
 
+  it("leaves the implicit business audit out of the decisions", async () => {
+    const r = await upload(crm("1.0.0", { requests: { delegate: ["app:bizsnap.platform:audit.write", "host:users.read"] } }));
+    expect(r.json.plan.delegated.map((p: { permission: string }) => p.permission)).toEqual(["host:users.read"]);
+  });
+
   it("needs an administrator for privileged application permissions", async () => {
     const r = await upload(crm("1.0.0", { requests: { app: ["host:users.read", "app:bizsnap.platform:users.all", "app:acme.other.web:x"] } }));
     expect(r.json.plan.needsApproval.map((p: { permission: string }) => p.permission)).toEqual(["host:users.read", "app:bizsnap.platform:users.all", "app:acme.other.web:x"]);

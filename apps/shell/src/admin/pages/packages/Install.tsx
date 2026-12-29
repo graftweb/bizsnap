@@ -101,7 +101,7 @@ export function InstallPage() {
   return (
     <div className="space-y-4" data-testid="install-plan">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="text-lg font-semibold">{plan.from ? t("plan.upgradeTitle", { name, from: plan.from, version }) : t("plan.title", { name, version })}</h2>
+        <h2 className="text-lg font-semibold">{plan.from === version ? t("plan.reinstallTitle", { name, version }) : plan.from ? t("plan.upgradeTitle", { name, from: plan.from, version }) : t("plan.title", { name, version })}</h2>
         <Button variant="outline" asChild>
           <Link to={packagePath(id)}>
             {t("pkg.back")}

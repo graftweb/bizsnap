@@ -153,6 +153,8 @@ export function plan(input: PlanInput): InstallPlan {
     const prevDelegate = new Set(before ? delegateRequests(before) : []);
     for (const p of appRequests(a)) (autoGranted(ctx, p) ? appPermissions : needsApproval).push({ appId: a.id, permission: p, new: !prevApp.has(p), kind: "app" });
     for (const p of delegateRequests(a)) {
+      // Every app has the implicit delegation; there is nothing to decide about it.
+      if (IMPLICIT_DELEGATION.includes(p)) continue;
       const entry = { appId: a.id, permission: p, new: !prevDelegate.has(p), kind: "delegate" as const };
       if (!delegable(ctx, p)) needsApproval.push(entry);
       const reason = m.delegated?.[p]?.reason;
