@@ -170,7 +170,7 @@ export function UsersPage() {
   const columns: DataColumn<AdminUser>[] = [
     { id: "login", header: t("users.login"), cell: (u) => <span className="font-medium">{u.login}</span>, sortValue: (u) => u.login },
     { id: "name", header: t("users.name"), cell: (u) => u.name, sortValue: (u) => u.name },
-    { id: "email", header: t("users.email"), cell: (u) => u.email ?? "", hideBelow: "md" },
+    { id: "email", header: t("users.email"), cell: (u) => u.email ?? <span className="text-muted-foreground">—</span>, hideBelow: "md" },
     { id: "roles", header: t("users.roles"), cell: (u) => <div className="flex flex-wrap gap-1">{u.roles.map((r) => <Badge key={r} variant="secondary">{r}</Badge>)}</div>, hideBelow: "lg" },
     {
       id: "status",

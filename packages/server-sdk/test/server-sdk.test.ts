@@ -68,6 +68,10 @@ describe("permissions", () => {
     expect((await r.json()).error).toMatchObject({ code: "BIZSNAP_PERMISSION_REQUIRED", permissions: ["app:acme.md.web:customers.read"] });
     const ok = new Response("fine");
     expect(await fromRootstock("acme.md.web", ok)).toBe(ok);
+    // The gateway's own refusal, before the user allowed anything of the other app: what the caller says it needs.
+    const gateway = () => Response.json({ error: { code: "E_FORBIDDEN", message: "app:acme.crm.web: no scope of the target is allowed" } }, { status: 403 });
+    expect((await (await fromRootstock("acme.crm.web", gateway(), { needs: ["deals.read"] })).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
+    expect((await fromRootstock("acme.crm.web", gateway())).status).toBe(403);
     const passthrough = needDelegation(["host:users.read"]);
     expect(await fromRootstock("acme.md.web", passthrough)).toBe(passthrough);
   });
