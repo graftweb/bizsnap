@@ -75,7 +75,7 @@ npm run smoke -- --env staging
 
 ## 0. 前提
 
-- 一个可用的 Rootstock 网关（0.3.0 及以上），并有它的 operator key。例如 `https://rootstock-bizsnap.<account>.workers.dev`。Installer 随部署提交授权（`deploy({ grant, requireGrant })`），并用部署组同时切换多个后端；更早的网关会忽略随部署提交的授权，App 就在没有授权的情况下运行，所以要先升级网关、再部署 Host。
+- 一个可用的 Rootstock 网关（0.4.0 及以上），并有它的 operator key。例如 `https://rootstock-bizsnap.<account>.workers.dev`。Installer 随部署（单个后端）和部署组的每一项（多个后端）提交授权（`grant`、`requireGrant`）；更早的网关会忽略随部署提交的授权，App 就在没有授权的情况下运行，所以要先升级网关、再部署 Host。在 Cloudflare 上升级网关：升级 `@graftweb/rootstock-cli` 与 `@graftweb/rootstock-server` 后，用相同的 `--url`、`--name`、`--bucket` 再执行一次 `npx rootstock deploy-cloudflare`。
 - 一个专用于 BizSnap 的域名 `<BASE_DOMAIN>`（例如 `bizsnap.example.com`），托管在同一个 Cloudflare 账户中。每个租户使用 `<tenant>.<BASE_DOMAIN>`。
 - Graft 运行域与 Shell 必须属于不同站点（例如 `https://{app}.graftrun.top`），由 Shell 配置，与本 Worker 无关。公共运行域 graftrun.top 允许任何 Host 嵌入。自建运行域时，它的 `/__graft/runtime.json` 的 `hosts` 和 CSP `frame-ancestors` 只列出租户的通配源 `https://*.<BASE_DOMAIN>`（Graft 0.5 起支持，覆盖任意层级的子域，不含 `<BASE_DOMAIN>` 本身），不要用 `"*"`；新增租户不用改运行域。
 - Node 22.22 及以上，npm 11 及以上，wrangler 4。
@@ -85,11 +85,13 @@ npm run smoke -- --env staging
 Cloudflare 不允许一个 Worker 用 `fetch` 访问同一账户中另一个 Worker 的 `*.workers.dev` 地址（错误 1042，表现为 404）。两个方向都要处理：
 
 - **Host → Rootstock**（换取令牌、管理接口、部署平台 App、日志与指标代理、运营接口）：配置服务绑定 `ROOTSTOCK`（自动部署时设 `BIZSNAP_ROOTSTOCK_SERVICE=<Rootstock 的 Worker 名>`，手动部署见第 7 节）。有绑定时 Host 的所有服务端请求都经 `env.ROOTSTOCK.fetch` 发出，地址仍按 `ROOTSTOCK_URL` 拼接；浏览器照旧直连网关。`GET /api/operator/health` 的 `rootstockVia` 显示实际走的是哪条路。
-- **Rootstock → Host**：Rootstock 不取 Host 的 JWKS（登记租户时公钥是内联的），但 App 经 `env.RS.host()` 调用 `/host/v1`（用户目录、组织单元、平台 App 的推送）时，Rootstock 直接请求登记的 `hostUrl`，没有服务绑定可用。所以 **Host 必须使用自定义域名，或者部署在与 Rootstock 不同账户的 workers.dev 下**。同账户 workers.dev 上的预发布中，这些 Host 接口会失败（例如通知推送），其余功能不受影响。
-- **同一个 zone**（例如 Rootstock 在 `rootstock.bizsnap.top`、Host 在 `*.bizsnap.top`），有两点要处理：
-  - Worker 对自己所在 zone 的主机名发出的 `fetch`，在没有启用兼容性标志 `global_fetch_strictly_public` 时会直接发往源站，跳过该 zone 上的 Worker 路由，Rootstock 对 `hostUrl` 的请求就到不了 Host。Rootstock 的 Worker 必须启用这个标志。rootstock-server 0.3.0 没有默认启用它（上游计划在后续版本默认启用），要在部署 rootstock-server 用的 `wrangler.jsonc` 里加上 `"compatibility_flags": ["global_fetch_strictly_public"]` 后重新部署，大约一两分钟后生效。
+- **Rootstock → Host**：Rootstock 不取 Host 的 JWKS（登记租户时公钥是内联的），但 App 经 `env.RS.host()` 调用 `/host/v1`（用户目录、组织单元、平台 App 的推送）时，Rootstock 请求登记的 `hostUrl`（`<租户地址>/host/v1`）。
+  - Host 用自定义域名（SaaS 的 `*.<BASE_DOMAIN>`、单租户的自有域名）时不需要额外配置。
+  - Host 在同账户的 `*.workers.dev` 上（预发布、workers.dev 上的单租户）时，部署 Rootstock 时加上 `--service <Host 的源>=<Host 的 Worker 名>`，例如 `npx rootstock deploy-cloudflare … --service https://bizsnap-host-staging.<account>.workers.dev=bizsnap-host-staging`（可重复）。它生成服务绑定和变量 `ROOTSTOCK_SERVICE_ORIGINS`，Rootstock 对这个源的请求经绑定发出，URL 与头不变。这个变量按完整的源匹配、不支持通配，所以每个租户一个源的 SaaS 部署要用自定义域名。没有配置时，这些 Host 接口会失败（例如通知推送，App 收到 404），其余功能不受影响。
+- **同一个 zone**（例如 Rootstock 在 `rootstock.bizsnap.top`、Host 在 `*.bizsnap.top`）：
+  - Rootstock 0.4 的 Worker 默认启用兼容性标志 `global_fetch_strictly_public`，它对同 zone 主机名的请求像来自外网的请求一样经过该 zone 的 Worker 路由，所以能到达 Host（没有这个标志时会直接发往源站、跳过路由）。同样也会经过该 zone 的 Access 与 WAF 规则：这些规则要放行 Rootstock 对 `/host/v1` 的请求。
   - Host 的通配路由 `*.<BASE_DOMAIN>/*` 也匹配网关的主机名，而且路由优先于 Rootstock 的 Custom Domain：网关地址会返回 Shell 的页面。要再加一条更具体的 Worker 路由 `<网关主机名>/*` 指向 Rootstock 的 Worker（见第 10 节）。`npm run deploy` 的检查会请求网关，返回网页而不是 Rootstock 时报错。
-  - 不想处理这两点，就把两者放在不同的 zone。`npm run smoke` 的“Rootstock → host”一步专门检查这条链路：平台 App 经 `/host/v1/push` 推送的通知要在 20 秒内经实时事件到达。
+  - 不想处理这些，就把两者放在不同的 zone。`npm run smoke` 的“Rootstock → host”一步专门检查这条链路：平台 App 经 `/host/v1/push` 推送的通知要在 20 秒内经实时事件到达。
 
 ## 1. 创建资源
 
@@ -181,7 +183,7 @@ curl -X POST https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/platform -H "au
 - `TENANT_MODE: "single"`，`DEFAULT_TENANT: "<租户 id>"`，`PUBLIC_URL: "https://erp.example.com"`，`ISSUER_BASE` 通常与 `PUBLIC_URL` 相同。
 - 路由改为自定义域名：`"routes": [{ "pattern": "erp.example.com", "custom_domain": true }]`。
 - 第 6 步只做一次，`id` 必须等于 `DEFAULT_TENANT`。
-- Rootstock 可以是企业自己账户中的另一个 Worker（`rootstock deploy-cloudflare`）。两个 Worker 在同一账户时，可以把 `ROOTSTOCK` 配成服务绑定（`"services": [{ "binding": "ROOTSTOCK", "service": "<rootstock worker 名>" }]`），绕过 workers.dev 之间的公网请求。`ROOTSTOCK_URL` 仍需填写，它是令牌的 issuer。
+- Rootstock 可以是企业自己账户中的另一个 Worker（`rootstock deploy-cloudflare`）。两个 Worker 在同一账户时，可以把 `ROOTSTOCK` 配成服务绑定（`"services": [{ "binding": "ROOTSTOCK", "service": "<rootstock worker 名>" }]`），绕过 workers.dev 之间的公网请求。`ROOTSTOCK_URL` 仍需填写，它是令牌的 issuer。反方向（Rootstock → Host）：Host 用自有域名时不需要配置；Host 只在 workers.dev 上时，部署 Rootstock 时加 `--service <PUBLIC_URL>=<Host 的 Worker 名>`（第 0 节）。
 
 ## 8. 升级
 
@@ -259,7 +261,7 @@ SaaS 部署在 `bizsnap.top` 上，每个租户是 `https://<租户>.bizsnap.top
 
    脚本生成通配路由 `*.bizsnap.top/*`（zone `bizsnap.top`），`ISSUER_BASE` 为 `https://bizsnap.top`（登记租户后不要再改）。正式环境使用自己的 D1、R2 和 secret，不要复用预发布的；`prod` 名下脚本拒绝 header 模式。
 4. **保留子域名**：`www`、`ops`、`api`、`admin`、`app`、`static`、`mail`、`status`、`docs` 等（`src/validate.ts` 的 `RESERVED_TENANT_IDS`）不能建为租户，Host 也不会把它们解析为租户：访问时 API 返回 `404`。`ops.bizsnap.top` 是脚本调用运营接口和做检查时使用的地址。
-5. **根域名与 www**：通配路由不匹配 `bizsnap.top` 本身。要在根域名或 `www` 上放官网，给它们单独的 DNS 记录，并让它们不经过 Host：用另一个 Worker 的 Custom Domain 或更具体的路由（例如 `www.bizsnap.top/*`，更具体的路由优先于通配路由），或者在仪表盘中为 `www.bizsnap.top/*` 添加一条不绑定 Worker 的路由，让它回到 DNS 记录指向的源站。Rootstock 网关在 `rootstock.bizsnap.top` 上，是 Rootstock Worker 的 Custom Domain，DNS 记录和证书由 Cloudflare 自动创建（`rootstock` 也在保留名里）。但 Host 的通配路由 `*.bizsnap.top/*` 优先于 Custom Domain，所以还要添加一条 Worker 路由 `rootstock.bizsnap.top/*` → `rootstock-bizsnap`（仪表盘：Workers 路由，或 API `POST /zones/{zone_id}/workers/routes`）。更具体的路由优先于通配路由，这样这个名字的请求才到 Rootstock。`npm run deploy -- --env prod` 的“the Rootstock gateway”一步会检查这一点。两者同在 zone `bizsnap.top`，Rootstock 的 Worker 还必须启用 `global_fetch_strictly_public`（第 0 节）。部署后用 `npm run smoke -- --env prod` 确认“Rootstock → host”一步通过。
+5. **根域名与 www**：通配路由不匹配 `bizsnap.top` 本身。要在根域名或 `www` 上放官网，给它们单独的 DNS 记录，并让它们不经过 Host：用另一个 Worker 的 Custom Domain 或更具体的路由（例如 `www.bizsnap.top/*`，更具体的路由优先于通配路由），或者在仪表盘中为 `www.bizsnap.top/*` 添加一条不绑定 Worker 的路由，让它回到 DNS 记录指向的源站。Rootstock 网关在 `rootstock.bizsnap.top` 上，是 Rootstock Worker 的 Custom Domain，DNS 记录和证书由 Cloudflare 自动创建（`rootstock` 也在保留名里）。但 Host 的通配路由 `*.bizsnap.top/*` 优先于 Custom Domain，所以还要添加一条 Worker 路由 `rootstock.bizsnap.top/*` → `rootstock-bizsnap`（仪表盘：Workers 路由，或 API `POST /zones/{zone_id}/workers/routes`）。更具体的路由优先于通配路由，这样这个名字的请求才到 Rootstock。`npm run deploy -- --env prod` 的“the Rootstock gateway”一步会检查这一点。两者同在 zone `bizsnap.top`，Rootstock 对 `<租户>.bizsnap.top/host/v1` 的请求靠 Rootstock 0.4 默认启用的 `global_fetch_strictly_public` 经过通配路由到达 Host，zone 上的 Access 与 WAF 规则要放行它（第 0 节）。部署后用 `npm run smoke -- --env prod` 确认“Rootstock → host”一步通过。
 6. **第一个租户**与检查：
 
    ```sh
