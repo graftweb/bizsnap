@@ -22,3 +22,35 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
+
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+      - if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      # The Shell with its in-browser backend (mock mode): desktop Chromium and a Chromium phone.
+      - run: npm run e2e -w @bizsnap/shell -- --project chromium --project mobile
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-e2e-results
+          path: apps/shell/test-results/
+          retention-days: 7
