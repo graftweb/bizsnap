@@ -437,8 +437,9 @@ interface AuditRecord {
   id: string; at: Timestamp;
   source: "host" | "platform" | "business";   // host：本服务；platform：Rootstock 平台审计；business：App 写入的业务审计
   action: string;                             // 例如 "user.create"、"package.install"、"permission.grant"
-  actor: { type: "user" | "app" | "operator" | "system"; id?: string; name?: string };
+  actor: { type: "user" | "app" | "operator" | "system"; id?: string; name?: Localized };   // App 的 name 是包里的本地化名称
   appId?: string;
+  chain?: string[];                           // 请求经过的 App
   target?: { type: string; id: string; label?: string };
   data?: Record<string, unknown>;
   ip?: string;
@@ -449,7 +450,7 @@ interface AuditRecord {
 |---|---|
 | `GET /api/admin/audit?source=host\|platform\|business&action=&actor=&app=&from=&to=&cursor=&limit=` | `Page<AuditRecord>` |
 
-`source=platform` 时代理 Rootstock 的 `GET /v1/audit`；`source=business` 时以 Host 管理凭据代理 `bizsnap.platform` 的 `GET /audit`（条目多一个 `chain` 字段：请求经过的 App）。
+`source=platform` 时代理 Rootstock 的 `GET /v1/audit`。其中 App 用 `env.RS.audit` 写入的条目（Rootstock 0.4 起），执行者为 `{ type: "app", id: appId, name }`；`name` 取已安装 App 的名称，App 卸载后省略。代用户写入时，`chain` 为请求经过的 App。`source=business` 时以 Host 管理凭据代理 `bizsnap.platform` 的 `GET /audit`（条目带 `chain`）。
 
 ### 7.5 App 诊断（代理 Rootstock）
 
