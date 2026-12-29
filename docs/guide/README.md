@@ -68,7 +68,7 @@ BizSnap 有三类权限：
 | 能力 | 用法 | 所需权限 |
 |---|---|---|
 | 通知 | `platform(env).notify({ to, title, body?, path?, level?, dedupKey? })`：`to` 为用户 id（≤ 100），`path` 为 Shell 路径（如 `/crm/deals/42`）；同一 `dedupKey` 对同一收件人只发一次 | `app:bizsnap.platform:notify.send`（委托） |
-| 业务审计 | `platform(env).audit({ action, target?, data? })`：只追加；执行者、App、调用链与时间由平台根据 principal 填写 | `app:bizsnap.platform:audit.write`（委托） |
+| 业务审计 | `platform(env).audit({ action, target?, data? })`：只追加；执行者、App、调用链与时间由平台根据 principal 填写 | `app:bizsnap.platform:audit.write`（委托；安装时对每个 App 预先信任，不弹窗） |
 | 用户目录 | `directory(env).search(q, { limit })`、`get(id)`、`byIds(ids)`、`orgUnits()`（经 Host） | `host:users.read`、`host:org.read`（委托） |
 
 - 默认以当前用户身份调用；定时任务、队列等没有用户的场景用 `platform(env, { as: "app" })` / `directory(env, { as: "app" })`，以 App 自身身份调用：需在 `rootstock.json` 的 `auth.requests.app` 中申请（平台的 `notify.send`、`audit.write` 安装时自动授予）。
