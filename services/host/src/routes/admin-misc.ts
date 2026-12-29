@@ -135,6 +135,11 @@ export const adminMiscRoutes = new Hono<AppEnv>()
             return { type: "system" as const, name: "host" };
           case "admin-key":
             return { type: "system" as const, name: "admin-key" };
+          default: {
+            // A kind of a newer Rootstock: a type error here until it is mapped, its name meanwhile.
+            const unknown: never = a;
+            return { type: "system" as const, name: String((unknown as { kind: string }).kind) };
+          }
         }
       };
       const items = [...page.items].reverse().map((e) => ({
