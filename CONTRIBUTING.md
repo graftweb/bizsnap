@@ -26,6 +26,10 @@ You need Node.js 22 or later (24 recommended), npm 11.15.0 or later (`npm instal
 6. **Tag** the same commit: `git tag -a v0.1.0 -m v0.1.0 <commit> && git push origin v0.1.0`. `release.yml` makes the GitHub release **BizSnap v0.1.0** (step 3 of the next section). Do not run Publish for 0.1.0; it would only skip the six packages.
 7. **Check**: as in step 6 of the next section.
 
+### The unscoped name
+
+The unscoped package `bizsnap` is a placeholder that holds the name, so that `npx bizsnap` outside an app never runs someone else's package; it prints where the CLI is and exits. Publish it once, by hand, as an owner of the bizsnap organization: `node scripts/release/placeholder/publish.mjs --dry-run`, then without `--dry-run` (npm asks for the two-factor code). It does nothing if the name is taken already.
+
 ### Later releases
 
 1. **Pick the version** (by the changes since the last tag) and the commit: the head of `main` with a green CI.
