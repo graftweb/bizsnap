@@ -159,6 +159,19 @@ describe("install, upgrade, rollback, uninstall", () => {
     expect(perms.json.granted).toEqual(["host:users.read"]);
   });
 
+  it("answers what the Shell asks first in one or two round trips to D1", async () => {
+    await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
+    const trips = (h.env.DB as unknown as { trips: { n: number } }).trips;
+    const count = async (f: () => Promise<{ status: number }>) => {
+      const before = trips.n;
+      expect((await f()).status).toBe(200);
+      return trips.n - before;
+    };
+    expect(await count(() => h.request("/api/auth/session", { cookie: root }))).toBe(1);
+    expect(await count(() => h.request("/api/catalog", { cookie: root }))).toBe(2);
+    expect(await count(() => h.request("/api/rootstock-token", { body: { target: "acme.crm.web" }, cookie: root }))).toBe(2);
+  });
+
   it("upgrades, and rolls back", async () => {
     await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
     const firstActive = h.rootstock.apps.get("acme.crm.web")!.active;

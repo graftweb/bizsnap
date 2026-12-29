@@ -1,6 +1,6 @@
 import type { Localized } from "@bizsnap/manifest";
 import type { BizSnapManifest } from "@bizsnap/manifest";
-import { all, first, json } from "./db.js";
+import { json, reads, stmt } from "./db.js";
 import { allows, BASE_PERMISSIONS } from "./rbac.js";
 
 /** Whether a user's roles let them use an app at all: any of its functions, or it has no backend to guard. */
@@ -19,10 +19,16 @@ const fileUrl = (id: string, version: string, path: string) => `/api/catalog/pac
 
 /** GET /api/catalog for a user: what they can use of the installed packages. */
 export async function catalogFor(db: D1Database, tenantId: string, rbac: string[]) {
-  const t = await first<{ catalog_revision: number }>(db, "SELECT catalog_revision FROM tenants WHERE id = ?", tenantId);
-  const rows = await all<{ package_id: string; version: string; manifest: string }>(db, "SELECT i.package_id, i.version, v.manifest FROM installs i JOIN package_versions v ON v.tenant_id = i.tenant_id AND v.package_id = i.package_id AND v.version = i.version WHERE i.tenant_id = ? AND i.status IN ('installed', 'upgrading') ORDER BY i.package_id", tenantId);
-  const catalog = await all<{ app_id: string; version: string; content_hash: string }>(db, "SELECT app_id, version, content_hash FROM catalog_apps WHERE tenant_id = ?", tenantId);
-  const backEnds = new Set((await all<{ app_id: string }>(db, "SELECT app_id FROM apps WHERE tenant_id = ? AND has_back_end = 1", tenantId)).map((a) => a.app_id));
+  const [revision, installed, frontEnds, withBackEnd] = await reads(db, [
+    stmt(db, "SELECT catalog_revision FROM tenants WHERE id = ?", tenantId),
+    stmt(db, "SELECT i.package_id, i.version, v.manifest FROM installs i JOIN package_versions v ON v.tenant_id = i.tenant_id AND v.package_id = i.package_id AND v.version = i.version WHERE i.tenant_id = ? AND i.status IN ('installed', 'upgrading') ORDER BY i.package_id", tenantId),
+    stmt(db, "SELECT app_id, version, content_hash FROM catalog_apps WHERE tenant_id = ?", tenantId),
+    stmt(db, "SELECT app_id FROM apps WHERE tenant_id = ? AND has_back_end = 1", tenantId),
+  ]);
+  const t = revision![0] as { catalog_revision: number } | undefined;
+  const rows = installed as { package_id: string; version: string; manifest: string }[];
+  const catalog = frontEnds as { app_id: string; version: string; content_hash: string }[];
+  const backEnds = new Set((withBackEnd as { app_id: string }[]).map((a) => a.app_id));
   const front = new Map(catalog.map((c) => [c.app_id, c]));
   const roles = [...rbac, ...BASE_PERMISSIONS];
   const packages = [];

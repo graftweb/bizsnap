@@ -31,12 +31,18 @@ export async function startSession(c: Ctx, tenantId: string, userId: string): Pr
   return { hash, expiresAt };
 }
 
+/** The hash of the request's session cookie, if it has one. */
+export async function cookieHash(c: Ctx): Promise<string | undefined> {
+  const token = getCookie(c, cookieName(c));
+  return token ? sha256Hex(token) : undefined;
+}
+
 /** The session of the request's cookie, if it is valid for this tenant; slides its expiry. */
 export async function currentSession(c: Ctx, tenantId: string): Promise<SessionRow | undefined> {
-  const token = getCookie(c, cookieName(c));
-  if (!token) return undefined;
-  const hash = await sha256Hex(token);
-  const s = await first<SessionRow>(c.env.DB, "SELECT * FROM sessions WHERE token_hash = ?", hash);
+  const pre = c.get("auth");
+  const hash = pre?.hash ?? (await cookieHash(c));
+  if (!hash) return undefined;
+  const s = pre ? pre.session : await first<SessionRow>(c.env.DB, "SELECT * FROM sessions WHERE token_hash = ?", hash);
   const now = Date.now();
   if (!s || s.tenant_id !== tenantId) return undefined;
   if (s.expires_at <= now) {
@@ -46,9 +52,20 @@ export async function currentSession(c: Ctx, tenantId: string): Promise<SessionR
   if (now - s.last_seen_at > TOUCH_MS) {
     s.last_seen_at = now;
     s.expires_at = Math.min(now + SESSION_IDLE_MS, s.created_at + SESSION_MAX_MS);
-    await run(c.env.DB, "UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?", s.last_seen_at, s.expires_at, hash);
+    // The answer does not wait for the write.
+    later(c, run(c.env.DB, "UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?", s.last_seen_at, s.expires_at, hash));
   }
   return s;
+}
+
+/** Work the response does not wait for: after it, when the runtime offers that, or now. */
+export function later(c: Ctx, p: Promise<unknown>): void {
+  const done = p.catch((e) => console.error("background write failed", e));
+  try {
+    c.executionCtx.waitUntil(done);
+  } catch {
+    // No execution context (tests): the promise runs on its own.
+  }
 }
 
 export async function endSession(c: Ctx, hash: string): Promise<void> {

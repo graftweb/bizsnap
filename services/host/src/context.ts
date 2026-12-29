@@ -2,6 +2,15 @@ import type { Context } from "hono";
 import type { HostCall } from "@graftweb/rootstock-host";
 import type { Env } from "./env.js";
 import type { TenantRow, UserRow } from "./model.js";
+import type { SessionRow } from "./session.js";
+
+export interface Preloaded {
+  hash: string;
+  session?: SessionRow;
+  user?: UserRow;
+  roles: string[];
+  permissions: string[];
+}
 
 export interface Vars {
   requestId: string;
@@ -11,6 +20,10 @@ export interface Vars {
   sessionHash: string;
   /** The union of the user's roles' permissions. */
   permissions: string[];
+  /** The ids of the user's roles. */
+  roles: string[];
+  /** What the tenant middleware read with the tenant for the session cookie, so that the session costs no more reads. */
+  auth: Preloaded;
   /** A call of the host API: the app, the user and the host scopes, from a verified Rootstock token. */
   hostCall: HostCall;
 }

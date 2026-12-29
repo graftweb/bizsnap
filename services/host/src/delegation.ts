@@ -17,8 +17,16 @@ export interface Answers {
   denied: string[];
 }
 
+export const ANSWERS_SQL = "SELECT permission, state, remember, at FROM consents WHERE tenant_id = ? AND user_id = ? AND app_id = ? ORDER BY permission";
+export const PRETRUSTED_SQL = "SELECT permission FROM pretrusted WHERE tenant_id = ? AND app_id = ? ORDER BY permission";
+
 export async function answers(db: D1Database, tenantId: string, userId: string, appId: string, now = Date.now()): Promise<Answers> {
-  const rows = await all<{ permission: string; state: string; remember: number; at: number }>(db, "SELECT permission, state, remember, at FROM consents WHERE tenant_id = ? AND user_id = ? AND app_id = ? ORDER BY permission", tenantId, userId, appId);
+  return answersFrom(await all<ConsentRow>(db, ANSWERS_SQL, tenantId, userId, appId), now);
+}
+
+export type ConsentRow = { permission: string; state: string; remember: number; at: number };
+
+export function answersFrom(rows: ConsentRow[], now = Date.now()): Answers {
   return {
     consented: rows.filter((r) => r.state === "allow").map((r) => ({ permission: r.permission, at: r.at })),
     denied: rows.filter((r) => r.state === "deny" && (r.remember === 1 || now - r.at < DENY_QUIET_MS)).map((r) => r.permission),
@@ -26,7 +34,7 @@ export async function answers(db: D1Database, tenantId: string, userId: string, 
 }
 
 export async function preTrusted(db: D1Database, tenantId: string, appId: string): Promise<string[]> {
-  return (await all<{ permission: string }>(db, "SELECT permission FROM pretrusted WHERE tenant_id = ? AND app_id = ? ORDER BY permission", tenantId, appId)).map((r) => r.permission);
+  return (await all<{ permission: string }>(db, PRETRUSTED_SQL, tenantId, appId)).map((r) => r.permission);
 }
 
 export const requestedOf = (app: AppRow | undefined): string[] => json<string[]>(app?.delegate, []);

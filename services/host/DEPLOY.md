@@ -236,6 +236,7 @@ npm run backup -- --env prod --download   # 另外下载全部 R2 对象并核�
 - 业务数据都在 Rootstock 中，按 Rootstock 的运维文档备份。
 - 日志：`npx wrangler tail <Worker 名>`。未处理的异常会带上 requestId 打印，与错误响应中的 `requestId` 对应。
 - 安全机制与建议的 Cloudflare 规则见 [SECURITY.md](SECURITY.md)。
+- 延迟：每个响应带 `Server-Timing: app;dur=<ms>`，即请求在 Worker 中花的时间（含 D1 和 Rootstock），与网络时间分开。`BENCH_PASSWORD=… npm run bench -- --url https://<租户>.<BASE_DOMAIN> --login <管理员>` 对 Shell 启动时的几个请求（会话、目录、令牌）各测若干次，给出中位数、p90 和 Worker 内的时间；header 模式的部署加 `--tenant <id>`。D1 只在主库所在地区执行查询，Worker 离它越远，每次往返越慢。所以带会话 cookie 的请求在一次往返中读出租户、会话、用户和角色，目录和令牌的查询也各合并成一次。D1 位置离用户较远时，可以考虑 Worker 的 Smart Placement 或 D1 的读副本。
 
 ## 10. 正式环境：bizsnap.top
 

@@ -1,7 +1,5 @@
 import type { Env } from "./env.js";
-import { HttpError, notFound } from "./errors.js";
-import { first } from "./db.js";
-import type { TenantRow } from "./model.js";
+import { HttpError } from "./errors.js";
 import { RESERVED_TENANT_IDS, TENANT_ID } from "./validate.js";
 
 /** The tenant a request is for, from its host name, a development header, or the single tenant. */
@@ -27,13 +25,6 @@ const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 export function assertTenantMode(env: Env, request: Request): void {
   if (env.TENANT_MODE !== "header" || env.ALLOW_HEADER_TENANT === "1" || LOCAL.has(new URL(request.url).hostname)) return;
   throw new HttpError(500, "E_CONFIG", 'TENANT_MODE "header" is for development; a preview deployment needs ALLOW_HEADER_TENANT=1');
-}
-
-export async function loadTenant(env: Env, request: Request): Promise<TenantRow> {
-  const id = tenantIdOf(env, request);
-  const t = id ? await first<TenantRow>(env.DB, "SELECT * FROM tenants WHERE id = ?", id) : undefined;
-  if (!t) throw notFound("no such tenant");
-  return t;
 }
 
 /** The public origin of a tenant's Shell (and host API). */

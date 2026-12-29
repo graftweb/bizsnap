@@ -5,7 +5,7 @@ import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from "../crypto.js"
 import { all, first, run, stmt } from "../db.js";
 import { HttpError, invalid, unauthenticated } from "../errors.js";
 import { isAdmin, jsonBody, loadUser } from "../middleware.js";
-import { iso, tenantInfo, userInfo, userPermissions, userRoles, type UserRow } from "../model.js";
+import { iso, tenantInfo, userInfo, userRolesAndPermissions, type UserRow } from "../model.js";
 import { endSession, endUserSessions, startSession, currentSession } from "../session.js";
 import { endLive } from "../hub/publish.js";
 import { MIN_PASSWORD, object, str } from "../validate.js";
@@ -18,7 +18,7 @@ export async function sessionBody(c: Ctx, expiresAt: number) {
   const t = c.get("tenant");
   const u = c.get("user");
   return {
-    user: userInfo(t, u, await userRoles(c.env.DB, t.id, u.id)),
+    user: userInfo(t, u, c.get("roles")),
     tenant: tenantInfo(t),
     admin: isAdmin(c),
     mustChangePassword: u.must_change_password === 1,
@@ -79,7 +79,9 @@ export const authRoutes = new Hono<AppEnv>()
     const s = await startSession(c, t.id, u.id);
     c.set("user", u);
     c.set("sessionHash", s.hash);
-    c.set("permissions", await userPermissions(c.env.DB, t.id, u.id));
+    const r = await userRolesAndPermissions(c.env.DB, t.id, u.id);
+    c.set("permissions", r.permissions);
+    c.set("roles", r.roles);
     await audit(c, t.id, { action: "session.login" });
     return c.json(await sessionBody(c, s.expiresAt));
   })

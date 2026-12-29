@@ -1,15 +1,39 @@
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv, Ctx } from "./context.js";
-import { HttpError, forbidden, unauthenticated } from "./errors.js";
-import { getUser, userPermissions } from "./model.js";
+import { HttpError, forbidden, notFound, unauthenticated } from "./errors.js";
+import { first, reads, stmt } from "./db.js";
+import { getUser, rolesFrom, userRolesAndPermissions, type TenantRow, type UserRow } from "./model.js";
 import { allows, ADMIN_PERMISSION } from "./rbac.js";
-import { currentSession } from "./session.js";
-import { loadTenant } from "./tenant.js";
+import { cookieHash, currentSession, type SessionRow } from "./session.js";
+import { tenantIdOf } from "./tenant.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/**
+ * The request's tenant. With a session cookie, the session, its user and their roles come in the same round trip to
+ * D1: they are what nearly every request needs next.
+ */
 export const tenant: MiddlewareHandler<AppEnv> = async (c, next) => {
-  c.set("tenant", await loadTenant(c.env, c.req.raw));
+  const id = tenantIdOf(c.env, c.req.raw);
+  if (!id) throw notFound("no such tenant");
+  const hash = await cookieHash(c);
+  if (!hash) {
+    const t = await first<TenantRow>(c.env.DB, "SELECT * FROM tenants WHERE id = ?", id);
+    if (!t) throw notFound("no such tenant");
+    c.set("tenant", t);
+  } else {
+    const db = c.env.DB;
+    const [tenants, sessions, users, roles] = await reads(db, [
+      stmt(db, "SELECT * FROM tenants WHERE id = ?", id),
+      stmt(db, "SELECT * FROM sessions WHERE token_hash = ? AND tenant_id = ?", hash, id),
+      stmt(db, "SELECT u.* FROM sessions s JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id WHERE s.token_hash = ? AND s.tenant_id = ?", hash, id),
+      stmt(db, "SELECT ur.role_id, r.permissions FROM sessions s JOIN user_roles ur ON ur.tenant_id = s.tenant_id AND ur.user_id = s.user_id LEFT JOIN roles r ON r.tenant_id = ur.tenant_id AND r.id = ur.role_id WHERE s.token_hash = ? AND s.tenant_id = ? ORDER BY ur.role_id", hash, id),
+    ]);
+    const t = tenants![0] as TenantRow | undefined;
+    if (!t) throw notFound("no such tenant");
+    c.set("tenant", t);
+    c.set("auth", { hash, session: sessions![0] as SessionRow | undefined, user: users![0] as UserRow | undefined, ...rolesFrom(roles as { role_id: string; permissions: string | null }[]) });
+  }
   await next();
 };
 
@@ -31,11 +55,14 @@ export async function loadUser(c: Ctx): Promise<boolean> {
   const t = c.get("tenant");
   const s = await currentSession(c, t.id);
   if (!s) return false;
-  const u = await getUser(c.env.DB, t.id, s.user_id);
+  const pre = c.get("auth");
+  const u = pre ? pre.user : await getUser(c.env.DB, t.id, s.user_id);
   if (!u || u.status !== "active") return false;
+  const r = pre ?? (await userRolesAndPermissions(c.env.DB, t.id, u.id));
   c.set("user", u);
   c.set("sessionHash", s.token_hash);
-  c.set("permissions", await userPermissions(c.env.DB, t.id, u.id));
+  c.set("permissions", r.permissions);
+  c.set("roles", r.roles);
   return true;
 }
 
