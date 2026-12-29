@@ -5,8 +5,9 @@ import { PERMISSION_REQUIRED, permissionRequired } from "@bizsnap/server-sdk";
 import type { Env } from "../rootstock-env";
 import worker from "../src/worker";
 
-// The platform app, as a stand-in: it records what it is sent, and answers notifications with notifyAnswer if set.
-let sent: { path: string; body: any }[];
+// The platform app, as a stand-in: it records what it is sent, and answers notifications sent for a user with
+// notifyAnswer if set (the app's own identity was given notify.send at install).
+let sent: { path: string; body: any; as?: "app" }[];
 let notifyAnswer: Response | undefined;
 let t: TestEnv<Env>;
 
@@ -16,10 +17,10 @@ beforeEach(async () => {
   t = await createTestEnv<Env>({
     dir: fileURLToPath(new URL("..", import.meta.url)),
     apps: {
-      "bizsnap.platform": async (request) => {
+      "bizsnap.platform": async (request, { as }) => {
         const path = new URL(request.url).pathname;
-        if (path === "/notify" && notifyAnswer) return notifyAnswer;
-        sent.push({ path, body: await request.json() });
+        if (path === "/notify" && notifyAnswer && as !== "app") return notifyAnswer;
+        sent.push({ path, body: await request.json(), as });
         return Response.json({ id: "1" }, { status: path === "/notify" ? 202 : 201 });
       },
     },
@@ -46,7 +47,7 @@ it("adjusts stock, records the movement and audits it", async () => {
   const res = await post("/items/BOLT-M8/adjust", { delta: -200, reason: "count" }, { userId: "alice" });
   expect(res.status).toBe(200);
   expect(await onHand("BOLT-M8")).toBe(1000);
-  expect(sent).toContainEqual({ path: "/audit", body: { action: "stock.adjust", target: { type: "item", id: "BOLT-M8", label: "Bolt M8" }, data: { delta: -200, reason: "count" } } });
+  expect(sent).toContainEqual({ path: "/audit", as: undefined, body: { action: "stock.adjust", target: { type: "item", id: "BOLT-M8", label: "Bolt M8" }, data: { delta: -200, reason: "count" } } });
 });
 
 it("never goes below zero", async () => {
@@ -65,8 +66,14 @@ it("reserves all lines or none, once per ref", async () => {
   expect([await onHand("BOLT-M8"), await onHand("BRKT-01")]).toEqual([1190, 20]);
   expect(await (await post("/reservations", { ref: "SO-1", lines: [{ sku: "BOLT-M8", qty: 10 }] })).json()).toMatchObject({ reserved: false });
   expect(await onHand("BOLT-M8")).toBe(1190);
-  // BRKT-01 fell below its minimum level (25): its owner is told.
-  expect(sent.filter((s) => s.path === "/notify").map((s) => s.body.to)).toEqual([["olga"]]);
+  // BRKT-01 fell below its minimum level (25): its owner is told, by the app, naming who made the change.
+  expect(sent.filter((s) => s.path === "/notify")).toMatchObject([{ as: "app", body: { to: ["olga"], body: "20 left of BRKT-01, after a change by test-user" } }]);
+});
+
+it("tells the owner about low stock even when the user has not allowed notifications for them", async () => {
+  notifyAnswer = Response.json(permissionRequired(["app:bizsnap.platform:notify.send"]), { status: 403 });
+  expect((await post("/items/BRKT-01/adjust", { delta: -20, reason: "count" }, { userId: "alice", claims: claims([]) })).status).toBe(200);
+  expect(sent.filter((s) => s.path === "/notify")).toMatchObject([{ as: "app", body: { to: ["olga"], body: "20 left of BRKT-01, after a change by Alice" } }]);
 });
 
 it("asks for the user's permission before notifying for them", async () => {
@@ -81,6 +88,7 @@ it("asks for the user's permission before notifying for them", async () => {
 
   notifyAnswer = undefined;
   expect((await post("/items/BRKT-01/restock-request", {})).status).toBe(204);
+  expect(sent.find((s) => s.path === "/notify")).toMatchObject({ as: undefined, body: { to: ["olga"], title: "Please restock Bracket" } });
 });
 
 it("checks scopes and input", async () => {

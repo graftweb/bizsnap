@@ -41,8 +41,8 @@
   "delegated": {
     "app:bizsnap.platform:notify.send": {
       "reason": {
-        "zh-CN": "库存不足或有人请求补货时通知物料负责人",
-        "en": "Tell an item's owner when its stock runs low or someone asks to restock it"
+        "zh-CN": "用户请求补货时，以该用户的名义通知物料负责人",
+        "en": "Tell an item's owner, for the user, when they ask to restock it"
       }
     },
     "app:bizsnap.platform:audit.write": {

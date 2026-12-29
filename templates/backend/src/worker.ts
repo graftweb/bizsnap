@@ -32,15 +32,20 @@ async function findItem(env: WorkerEnv<Env>, ctx: RouteContext, sku: string): Pr
   return item;
 }
 
-/** Tells the owners of items that fell below their minimum level. Best effort: a failure is logged, not answered. */
+/**
+ * Tells the owners of items that fell below their minimum level. Best effort: a failure is logged, not answered.
+ * The change is already done, so no consent can be asked for any more: the notification goes out as the app
+ * itself (auth.requests.app in rootstock.json, granted at install), and names the user who made the change.
+ */
 function warnLowStock(env: WorkerEnv<Env>, ctx: RouteContext, skus: string[]): void {
+  const who = claimsOf(ctx)?.name ?? ctx.principal.userId ?? "an app";
   ctx.waitUntil(
     (async () => {
       const low = await env.DB.prepare("SELECT sku, name, on_hand, owner_id FROM items WHERE on_hand < min_level AND owner_id IS NOT NULL AND sku IN (" + skus.map(() => "?").join(",") + ")")
         .bind(...skus)
         .all<Item>();
       for (const i of low.results) {
-        await platform(env).notify({ to: [i.owner_id!], title: "Low stock: " + i.name, body: i.on_hand + " left of " + i.sku, level: "warning", dedupKey: "low-stock:" + i.sku + ":" + i.on_hand });
+        await platform(env, { as: "app" }).notify({ to: [i.owner_id!], title: "Low stock: " + i.name, body: i.on_hand + " left of " + i.sku + ", after a change by " + who, level: "warning", dedupKey: "low-stock:" + i.sku + ":" + i.on_hand });
       }
     })().catch((e) => console.error("low-stock notification failed", e)),
   );
@@ -112,8 +117,9 @@ const api = router<Env>()
     warnLowStock(env, ctx, [...wanted.keys()]);
     return Response.json({ ref, reserved: true }, { status: 201 });
   })
-  // Asks an item's owner to restock it. The notification goes out for the user, so it needs the user's consent:
-  // without it the route answers BIZSNAP_PERMISSION_REQUIRED, the Shell asks the user, and the call is retried.
+  // Asks an item's owner to restock it: a message the user sends, so it goes out for the user and needs their
+  // consent. It is awaited, not left to waitUntil: without consent the route answers BIZSNAP_PERMISSION_REQUIRED,
+  // the Shell asks the user, and the call is retried.
   .post("/items/:sku/restock-request", { scope: "stock.read", user: true }, async (_request, env, ctx) => {
     const item = await findItem(env, ctx, ctx.params.sku!);
     if (!item.owner_id) return refused("NO_OWNER", item.sku + " has no owner to ask");

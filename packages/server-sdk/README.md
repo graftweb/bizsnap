@@ -6,20 +6,31 @@
 import { defineWorker, router } from "@graftweb/rootstock";
 import { claimsOf, directory, fromRootstock, PermissionRequiredError, platform } from "@bizsnap/server-sdk";
 
-const api = router<Env>().post("/deals/:id/won", { scope: "deals.write", user: true }, async (_req, env, ctx) => {
-  const deal = await env.DB.prepare("SELECT * FROM deals WHERE id = ?").bind(ctx.params.id).first();
-  try {
-    await platform(env).notify({ to: [deal.owner], title: "商机已赢单", path: `/crm/deals/${ctx.params.id}`, level: "success" });
-    await platform(env).audit({ action: "deal.win", target: { type: "deal", id: String(ctx.params.id) } });
-  } catch (e) {
-    if (e instanceof PermissionRequiredError) return e.toResponse(); // Shell 弹窗请用户授权，之后重试
-    throw e;
-  }
-  return Response.json({ ok: true, by: claimsOf(ctx)?.name });
-});
+const api = router<Env>()
+  // 业务动作引发的通知：以 App 身份发送（auth.requests.app），在标题中写明执行者
+  .post("/deals/:id/won", { scope: "deals.write", user: true }, async (_req, env, ctx) => {
+    const deal = await env.DB.prepare("UPDATE deals SET stage = 'won' WHERE id = ? RETURNING *").bind(ctx.params.id).first();
+    const who = claimsOf(ctx)?.name ?? ctx.principal.userId!;
+    const log = (e: unknown) => console.error("platform call failed", e);
+    ctx.waitUntil(platform(env, { as: "app" }).notify({ to: [deal.owner], title: `${who} 赢下了商机 ${deal.title}`, path: `/crm/deals/${deal.id}`, level: "success" }).catch(log));
+    ctx.waitUntil(platform(env).audit({ action: "deal.win", target: { type: "deal", id: String(deal.id) } }).catch(log));
+    return Response.json({ ok: true });
+  })
+  // 用户主动发送的消息：代用户发送（委托），在路由中 await，缺少授权时 403 回到 Shell
+  .post("/deals/:id/nudge", { scope: "deals.read", user: true }, async (_req, env, ctx) => {
+    const deal = await env.DB.prepare("SELECT * FROM deals WHERE id = ?").bind(ctx.params.id).first();
+    try {
+      await platform(env).notify({ to: [deal.owner], title: `请跟进商机 ${deal.title}`, path: `/crm/deals/${deal.id}` });
+    } catch (e) {
+      if (e instanceof PermissionRequiredError) return e.toResponse(); // Shell 弹窗请用户授权，之后重试
+      throw e;
+    }
+    return new Response(null, { status: 204 });
+  });
 ```
 
-- `platform(env)`：以当前用户的身份调用 `bizsnap.platform`（需要用户委托权限 `app:bizsnap.platform:notify.send` / `audit.write`）。`platform(env, { as: "app" })` 以 App 自己的身份调用，用于定时任务和队列，需要在 `rootstock.json` 的 `auth.requests.app` 里申请。
+- `platform(env)`：以当前用户的身份调用 `bizsnap.platform`（需要用户委托权限 `app:bizsnap.platform:notify.send` / `audit.write`；`audit.write` 对每个 App 都已信任）。代用户发送通知只用于用户主动发送的消息，且必须在路由中 `await`：在 `ctx.waitUntil` 里时响应已返回，`403` 到不了 Shell，通知会静默丢失。
+- `platform(env, { as: "app" })`：以 App 自己的身份调用，需要在 `rootstock.json` 的 `auth.requests.app` 里申请（`notify.send`、`audit.write` 安装时自动授予）。用于业务动作引发的通知（标题或正文中写明执行者）、定时任务和队列。
 - `directory(env)`：Host 的用户目录（`search`、`get`、`byIds`）和组织单元（`orgUnits`）。
 - `claimsOf(ctx)`：经过校验的 `{ name, roles, locale, tz, orgUnits? }`；没有用户时返回 undefined。
 - `needDelegation(perms)`：直接返回请求授权的 403（`BIZSNAP_PERMISSION_REQUIRED`，权限用全名）。
