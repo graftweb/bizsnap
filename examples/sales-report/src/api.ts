@@ -17,6 +17,16 @@ export interface Summary {
   byOwner: Row[];
 }
 
+/** A refusal of the backend, with its error code (CRM_UNAVAILABLE, …) for the page to explain. */
+export class ApiError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 /**
  * The report's backend, through the Shell. The first call may make the Shell ask the user to let this app read the
  * CRM's deals (app:acme.crm.web:crm.read), so it waits without a timeout.
@@ -28,7 +38,10 @@ export function useApi() {
     return {
       summary: async (): Promise<Summary> => {
         const res = await api.fetch("/summary");
-        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? res.statusText);
+        if (!res.ok) {
+          const e = ((await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } }).error;
+          throw new ApiError(e?.code ?? "E_" + res.status, e?.message ?? res.statusText);
+        }
         return res.json();
       },
     };
