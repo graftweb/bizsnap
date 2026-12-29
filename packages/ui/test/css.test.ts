@@ -3,6 +3,11 @@ import { expect, it } from "vitest";
 
 const css = readFileSync(new URL("../css/theme.css", import.meta.url), "utf8");
 
+// Mixing in oklch interpolates the hue: with an achromatic background (hue 0) a green turns pink. oklab does not.
+it("mixes the subtle colours in oklab", () => {
+  expect(css).not.toMatch(/color-mix\(in oklch/);
+});
+
 // A font size on html changes the rem, and with it every size of the Shell and the apps: only font-scale may.
 it("sets no text size on html", () => {
   for (const m of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {

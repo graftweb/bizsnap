@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ListFilterIcon, SearchIcon, XIcon } from "lucide-react";
 import { cn } from "../lib/cn.js";
+import { useUiTexts } from "../lib/texts.js";
 import { Button } from "./ui/button.js";
 import { Input } from "./ui/input.js";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./ui/sheet.js";
@@ -37,7 +38,8 @@ export function FilterBar({ search, onSearchChange, searchPlaceholder, filters, 
     const t = setTimeout(() => onSearchChange(text), 300);
     return () => clearTimeout(t);
   }, [text, search, onSearchChange]);
-  const l = { filters: "Filters", clearAll: "Clear all", remove: "Remove filter", search: "Search", ...labels };
+  const texts = useUiTexts();
+  const l = { filters: texts.filters, clearAll: texts.clearAll, remove: texts.removeFilter, search: texts.search, ...labels };
 
   return (
     <div data-slot="filter-bar" className={cn("@container flex flex-col gap-2", className)} {...props}>

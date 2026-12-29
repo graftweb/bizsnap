@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "../../lib/cn.js"
+import { useUiTexts } from "../../lib/texts.js"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { Button } from "./button.js"
@@ -53,6 +54,7 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const texts = useUiTexts()
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -75,7 +77,7 @@ function SheetContent({
             >
               <XIcon
               />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{texts.close}</span>
             </Button>
           </SheetPrimitive.Close>
         )}
@@ -112,7 +114,7 @@ function SheetTitle({
     <SheetPrimitive.Title
       data-slot="sheet-title"
       className={cn(
-        "font-heading text-base font-medium text-foreground",
+        "font-heading text-lg leading-snug font-semibold text-foreground",
         className
       )}
       {...props}

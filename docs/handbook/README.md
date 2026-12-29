@@ -103,7 +103,7 @@
 | `--secondary-foreground` | `text-secondary-foreground` | `oklch(0.25 0.02 265)` | `oklch(0.96 0.005 265)` | |
 | `--accent` | `bg-accent` | `oklch(0.96 0.02 262)` | `oklch(0.28 0.04 262)` | hover、键盘高亮项、选中行 |
 | `--accent-foreground` | `text-accent-foreground` | `oklch(0.30 0.08 262)` | `oklch(0.92 0.03 262)` | |
-| `--ring` | `ring-ring` | `oklch(0.53 0.19 262 / 50%)` | `oklch(0.68 0.16 262 / 55%)` | 焦点环（2px，外偏移 2px） |
+| `--ring` | `ring-ring` | `oklch(0.53 0.19 262)` | `oklch(0.68 0.16 262)` | 焦点环（2px；与背景、卡片、侧边栏对比度 ≥ 3:1，因此不透明） |
 | `--border` | `border-border` | `oklch(0.92 0.006 265)` | `oklch(1 0 0 / 10%)` | 分隔线、卡片边框 |
 | `--input` | `border-input` | `oklch(0.89 0.008 265)` | `oklch(1 0 0 / 15%)` | 输入框边框 |
 | `--bs-border-strong` | `border-bs-border-strong` | `oklch(0.82 0.01 265)` | `oklch(1 0 0 / 22%)` | 输入框 hover、强调分隔 |
@@ -283,7 +283,7 @@
 
 | `--bs-density` | 控件高 `--bs-control-height` | 表格行高 `--bs-row-height` | 卡片内边距 `--bs-card-padding` | 字段间距 `--bs-field-gap` |
 |---|---|---|---|---|
-| `comfortable`（默认） | 36px | 44px | 20px | 16px |
+| `comfortable`（默认） | 36px（< 768 为 40px） | 44px | 20px（< 768 为 16px） | 16px |
 | `compact` | 32px | 36px | 16px | 12px |
 
 密度由 `applyTheme` 写到 `<html data-density>`，`theme.css` 据此切换上述变量；按钮、输入框、选择框的默认高度与 `DataTable` 行高都读这些变量。
@@ -434,7 +434,7 @@ App 内导航**不得**模仿 Host 侧边栏的位置和样式（避免出现“
 #### 5.2.4 浮层（在 iframe 内）
 
 - Dialog、Sheet、Dropdown、Popover、Tooltip 由 App 在 iframe 内渲染，**只覆盖内容区**，顶栏与侧边栏不被遮罩。这是有意的设计：用户始终可以通过全局导航离开。
-- Dialog 宽度：sm 400 / md 560 / lg 720 / xl 960；在内容区宽度 < 640 时变为全屏 Sheet（自下而上）。
+- Dialog 宽度：sm 400 / md 560 / lg 720 / xl 960；在内容区宽度 < 640 时变为自下而上的 Sheet（顶部拖拽指示条，最大高度 90%，`@bizsnap/ui` 的 `DialogContent` 已处理）。
 - Sheet 从内容区右侧滑出，宽 min(480px, 100%)。
 - 需要遮罩整个窗口的场景（不可逆的全局确认、授权）**必须**改用 Host 方法（§10.3）。
 
@@ -509,7 +509,8 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 ## 9. 可访问性
 
 - 目标：WCAG 2.2 AA。
-- 对比度见 §3.1.6；焦点环 2px `--ring`，**不得**移除 `:focus-visible` 样式。
+- 对比度见 §3.1.6；焦点环 2px `--ring`，**不得**移除 `:focus-visible` 样式。组件自带 `ring-2 ring-ring`；链接、普通按钮等没有自己焦点样式的元素由 `theme.css` 画 2px 轮廓（外偏移 2px）。
+- 组件自带的文字（“筛选”“暂无数据”“上一页”、对话框的“关闭”等）随 `app.context.locale` 显示中文或英文，`BizSnapProvider` 同时把 locale 写到 `<html lang>`；App 可用各组件的 `labels` 覆盖。
 - 键盘：所有功能可用键盘完成；Tab 顺序与视觉顺序一致；对话框打开时焦点进入、关闭时回到触发元素（Radix 已处理）。
 - **跨 iframe 焦点**：键盘焦点在 Mini App 内时，Host 收不到键盘事件。`@bizsnap/ui` 捕获全局快捷键（⌘K / Ctrl+K 搜索、`?` 快捷键帮助、Esc 关闭 Host 面板）并调用 `bizsnap.ui.shortcut(key)` 转给 Host；App **不得**占用这些按键。
 - 语义：使用正确的 landmark（App 内容根为 `<main>`，Host 已提供 `<nav>`/`<header>`）；表格用 `<table>` 语义；图标按钮有 `aria-label`。
@@ -699,4 +700,5 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 
 ### 12.5 变更日志
 
+- v0.1.1：焦点环不透明（≥ 3:1）并用 2px；语义色 subtle 背景改在 oklab 中混合（oklch 会让绿色在白底上偏红）；窄视口控件高 40px、卡片内边距 16px；对话框标题与卡片标题 18/600；Button sm 32 / lg 40；窄视口对话框为底部 Sheet；组件自带文字随 locale。
 - v0.1：初稿。第 3、4、5、10、11 章完整，第 6–8 章为概要；令牌数值与 `packages/ui/css/theme.css` 同步，待对比度校验。Host 方法清单与 `@bizsnap/sdk` 契约同步。

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DataTable, EmptyState, PageHeader, StatCard, StatusBadge, cn, type DataColumn } from "@bizsnap/ui/components";
+import { DataTable, EmptyState, FilterBar, LocaleContext, PageHeader, StatCard, StatusBadge, cn, type DataColumn } from "@bizsnap/ui/components";
 
 interface Order {
   id: string;
@@ -25,6 +25,18 @@ describe("cn", () => {
   it("knows text-dense is a font size", () => {
     expect(cn("text-sm", "text-dense")).toBe("text-dense");
     expect(cn("text-dense text-foreground")).toBe("text-dense text-foreground");
+  });
+});
+
+describe("built-in texts", () => {
+  const zh = (el: React.ReactElement) => html(<LocaleContext.Provider value="zh-CN">{el}</LocaleContext.Provider>);
+  it("follow the app's locale", () => {
+    expect(zh(<FilterBar onSearchChange={() => {}} filters={<span />} />)).toContain("筛选");
+    expect(zh(<DataTable columns={columns} rows={[]} rowId={(o) => o.id} />)).toContain("暂无数据");
+    expect(html(<LocaleContext.Provider value="en"><FilterBar onSearchChange={() => {}} filters={<span />} /></LocaleContext.Provider>)).toContain("Filters");
+  });
+  it("give way to the labels an app passes", () => {
+    expect(zh(<FilterBar onSearchChange={() => {}} filters={<span />} labels={{ filters: "条件" }} />)).toContain("条件");
   });
 });
 

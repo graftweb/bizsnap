@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { cn } from "../lib/cn.js";
+import { useUiTexts } from "../lib/texts.js";
 import { Button } from "./ui/button.js";
 import { Checkbox } from "./ui/checkbox.js";
 import { Skeleton } from "./ui/skeleton.js";
@@ -102,14 +103,15 @@ function alignOf(c: DataColumn<unknown>): string {
  */
 export function DataTable<T>(props: DataTableProps<T>) {
   const { columns, rows, rowId, paging, loading, error, empty, onRowClick, selected, onSelectedChange, bulkActions, mobileCard, className } = props;
+  const texts = useUiTexts();
   const l: Required<DataTableLabels> = {
-    empty: "No data",
-    selectAll: "Select all",
-    selectRow: "Select row",
-    selected: (n) => n + " selected",
-    range: (from, to, total) => from + "–" + to + " of " + total,
-    previous: "Previous page",
-    next: "Next page",
+    empty: texts.noData,
+    selectAll: texts.selectAll,
+    selectRow: texts.selectRow,
+    selected: texts.selected,
+    range: texts.range,
+    previous: texts.previousPage,
+    next: texts.nextPage,
     ...props.labels,
   };
 

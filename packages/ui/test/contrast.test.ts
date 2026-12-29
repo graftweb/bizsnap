@@ -92,6 +92,10 @@ const PAIRS: [string, string, number][] = [
   ["--sidebar-accent-foreground", "--sidebar-accent", 4.5],
   ["--sidebar-primary-foreground", "--sidebar-primary", 4.5],
   ["--bs-border-strong", "--background", 1.5],
+  // The focus ring is the only sign of focus on many elements: 3:1 like any other UI component (WCAG 1.4.11).
+  ["--ring", "--background", 3],
+  ["--ring", "--card", 3],
+  ["--ring", "--sidebar", 3],
 ];
 
 describe("token contrast", () => {
@@ -110,6 +114,7 @@ describe("token contrast", () => {
         expect(contrast(t, "--primary-foreground", "--primary"), mode + " hue " + hue).toBeGreaterThanOrEqual(4.5);
         expect(contrast(t, "--accent-foreground", "--accent"), mode + " hue " + hue).toBeGreaterThanOrEqual(4.5);
         expect(contrast(t, "--primary", "--background"), mode + " hue " + hue).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(t, "--ring", "--background"), mode + " hue " + hue).toBeGreaterThanOrEqual(3);
       }
     }
   });
