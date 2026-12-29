@@ -40,6 +40,9 @@
 - 用户的功能权限是其角色权限的并集；管理接口需要 `app:bizsnap.platform:admin`（内置角色 `admin` 拥有 `*`）。最后一个活动管理员不能被停用、降级或删除。
 - 签发 Rootstock 令牌时，scope 是用户功能权限与目标 App 的交集（同包规则、用户委托权限、管理员预先信任），算法见 API.md §5.1。没有任何交集时不签发。
 - App 的应用程序权限在安装时由管理员确认：平台敏感 scope、`host:*` 和其他包未导出的 scope 必须逐项批准。
+- 部署时 Installer 让 Rootstock 核对授权（`requireGrant`）：授权缺少包申请的任何一项（应用程序权限、委托权限、离线、出站地址、公开路径）都不会切换到新代码。管理员没有批准全部 `needsApproval` 项时不核对，缺的那些在运行时被拒绝。单后端的包把授权随部署一起写入（新代码不会在没有授权时运行，切换失败时授权也会复原）；多后端的包先逐个写入授权、上传并核对，再在一个部署组里同时切换，要么全部切换，要么都不切换。
+- 不使用 Rootstock 的命名 ceiling：令牌的 scope 本来就按目标 App 收窄到很小（API.md §5.1），命名 ceiling 也表达不了委托。角色变更最长一个令牌周期（默认 120 秒）后生效。
+- 不开启 Rootstock 的 `requireConsentForDelegation`：Host 签发的 ceiling 已经只含用户同意或管理员预先信任的委托权限，是唯一的权威来源；开启后还要把每次在线同意同步到 Rootstock，两处记录可能不一致，却没有增加保护。
 - 平台 App 的每个路由都检查 scope；只供 Host 调用的路由（读取业务审计、默认布局）要求 `host` 身份。推送（`/host/v1/push`）只接受平台 App 以自身身份调用，事件类型限定为 `notification` 和 `prefs.changed`。
 
 ## 6. 运营接口

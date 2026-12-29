@@ -309,7 +309,7 @@ App 前端（@bizsnap/sdk）            Shell PermissionBroker                 H
 | 阶段 | 步骤 |
 |---|---|
 | 预检 | 解包 → 校验 `bizsnap.json`、各 `graft.json` 和 `rootstock.json`（调用 `checkPackage`、`rootstock check` 的库函数）→ 用 `describeInstall` 合并成一份权限清单 → 管理员确认，并勾选预先信任的委托权限 |
-| 安装 | 对每个后端按依赖顺序执行：`putGrant`（**部署前**根据本地解析出的清单写入，绕开 R6）→ `putResources`（配额，ERP 场景要调大）→ `putSecret` → `putPackage` → `deploy({ expectedActive: null })`（迁移、冒烟检查、切换）。全部成功后，把前端写入包目录并发布；再写入路由、小部件、快捷方式、角色建议。任何一步失败，就对已部署的子 App 做补偿（`DELETE /v1/apps/{id}`） |
+| 安装 | `putSecret` 在任务开始前写入。只有一个后端：`putResources`（配额，ERP 场景要调大）→ `putPackage` → `deploy({ expectedActive, grant, requireGrant })`（授权在切换前一刻写入；迁移、冒烟检查、切换）。多个后端：逐个 `putGrant` → `putResources` → `putPackage` 并用 `packages/{digest}/auth-requests` 核对授权，再用部署组（`POST /v1/deployment-groups`）同时切换，要么全部切换，要么都不切换。全部成功后，把前端写入包目录并发布；再写入路由、小部件、快捷方式、角色建议。任何一步失败就补偿：已切换的部署组整组回滚，其余子 App 新装的卸载（`DELETE /v1/apps/{id}`）、升级的回滚，授权复原 |
 | 升级 | 对比新旧清单：新增的应用程序权限自动授予；新增的委托权限进入“待授权”。顺序是先后端、后前端（后端要保持向前兼容，代理会带上 `Graft-App-Version` 头，必要时后端返回 426）。可以用金丝雀发布。失败时按逆序 `rollback` |
 | 回滚 | 前端：包目录切换当前版本，客户端 `setActiveVersion`。后端：`rollback`，有 schema 守卫 |
 | 卸载 | 先下线前端（路由、小部件、快捷方式），再 `DELETE /v1/apps/{id}`（数据保留 30 天）；也可以选择立即清除 |

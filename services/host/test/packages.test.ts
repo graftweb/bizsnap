@@ -96,11 +96,14 @@ describe("install, upgrade, rollback, uninstall", () => {
     expect(start.json.error.detail.secrets).toEqual(["acme.crm.web API_KEY"]);
   });
 
-  it("installs: grant, resources, deploy, catalog", async () => {
+  it("installs: resources, deploy with its grant, catalog", async () => {
     const { start, job } = await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } }, preTrusted: ["acme.crm.web host:users.read"], quotas: { "acme.crm.web": { DB: 1 << 30 } }, createRoles: ["crm.user"] });
     expect(start.status).toBe(202);
     expect(job.status).toBe("succeeded");
-    expect(job.steps.map((s: { name: string; status: string }) => `${s.name}:${s.status}`)).toEqual(["grant:done", "resources:done", "deploy:done", "catalog:done"]);
+    expect(job.steps.map((s: { name: string; status: string }) => `${s.name}:${s.status}`)).toEqual(["resources:done", "deploy:done", "catalog:done"]);
+    // The grant goes with the deployment, and Rootstock refuses it if the grant lacks anything the package asks for.
+    expect(h.rootstock.calls.some((c) => c.path.endsWith("/grant") && c.method === "PUT")).toBe(false);
+    expect(h.rootstock.last("/v1/apps/acme.crm.web/deployments")!.body).toMatchObject({ grant: { ifMatch: 0, offline: false }, requireGrant: true });
 
     const app = h.rootstock.apps.get("acme.crm.web")!;
     expect(app.secrets.has("API_KEY")).toBe(true);
@@ -190,6 +193,14 @@ describe("install, upgrade, rollback, uninstall", () => {
     expect(pkgs.json.items[0].installed).toMatchObject({ version: "1.0.0", status: "installed" });
   });
 
+  it("does not switch to a package its grant does not cover", async () => {
+    h.rootstock.missing.set("acme.crm.web", { app: [{ resource: "app:bizsnap.platform", access: ["notify.send"] }], delegate: [], offline: false, egress: [], public: [] });
+    const { job } = await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
+    expect(job.status).toBe("compensated");
+    expect(job.steps.find((s: { name: string }) => s.name === "deploy").error.code).toBe("E_SCOPE_NOT_GRANTED");
+    expect(h.rootstock.apps.get("acme.crm.web")!.active).toBeNull();
+  });
+
   it("removes a new install that fails", async () => {
     h.rootstock.failing.add("acme.crm.web");
     const { job } = await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
@@ -224,6 +235,11 @@ describe("packages of several apps", () => {
     expect((await upload(zip)).status).toBe(201);
     const { job } = await install("acme.erp", { version: "1.0.0" });
     expect(job.status).toBe("succeeded");
+    expect(job.steps.map((s: { name: string; appId?: string }) => [s.name, s.appId ?? ""].join(" ").trim())).toEqual(["grant acme.erp.orders", "resources acme.erp.orders", "upload acme.erp.orders", "grant acme.erp.stock", "resources acme.erp.stock", "upload acme.erp.stock", "switch", "catalog"]);
+    // Both switched together, in one deployment group.
+    const group = h.rootstock.groups.get(job.steps.find((s: { name: string }) => s.name === "switch").group)!;
+    expect(group.items.map((i) => i.appId)).toEqual(["acme.erp.orders", "acme.erp.stock"]);
+    expect(group.items.map((i) => i.deployment)).toEqual([h.rootstock.apps.get("acme.erp.orders")!.active, h.rootstock.apps.get("acme.erp.stock")!.active]);
     expect(h.rootstock.apps.get("acme.erp.orders")!.grant!.delegate).toEqual([{ resource: "app:acme.erp.stock", access: ["*"] }, { resource: "app:bizsnap.platform", access: ["audit.write"] }]);
     expect(h.rootstock.apps.get("acme.erp.stock")!.grant!.delegate).toEqual([{ resource: "app:acme.erp.orders", access: ["*"] }, { resource: "app:bizsnap.platform", access: ["audit.write"] }]);
     // Users are not asked for them.
@@ -231,6 +247,54 @@ describe("packages of several apps", () => {
     await h.request("/api/rootstock-token", { body: { azp: "acme.erp.orders", target: "acme.erp.orders" }, cookie: root });
     const form = h.rootstock.last("/v1/token")!.body as { subject_token: string };
     expect(JSON.parse(Buffer.from(form.subject_token.split(".")[1]!, "base64url").toString()).scope).toBe("app:acme.erp.orders:* app:acme.erp.stock:* app:bizsnap.platform:audit.write");
+  });
+});
+
+describe("packages of several apps, failing", () => {
+  const erp = (version: string) => bizsnapPackage({ id: "acme.erp", version, name: "ERP", apps: [{ id: "acme.erp.orders" }, { id: "acme.erp.stock" }], routes: [{ path: "/erp", app: "acme.erp.orders" }] });
+
+  it("switches none of the apps when one fails", async () => {
+    await upload(erp("1.0.0"));
+    await install("acme.erp", { version: "1.0.0" });
+    const before = ["acme.erp.orders", "acme.erp.stock"].map((id) => h.rootstock.apps.get(id)!.active);
+    await upload(erp("1.1.0"));
+    h.rootstock.failing.add("acme.erp.stock");
+    const { job } = await install("acme.erp", { version: "1.1.0" });
+    expect(job.status).toBe("compensated");
+    expect(job.steps.find((s: { name: string }) => s.name === "switch")).toMatchObject({ status: "failed", error: { code: "E_DEPLOY_FAILED" } });
+    expect(["acme.erp.orders", "acme.erp.stock"].map((id) => h.rootstock.apps.get(id)!.active)).toEqual(before);
+    expect((await h.request("/api/admin/packages", { cookie: root })).json.items[0].installed).toMatchObject({ version: "1.0.0", status: "installed" });
+  });
+
+  it("switches the whole group back when a later step fails", async () => {
+    await upload(bizsnapPackage({ id: "acme.erp", version: "1.0.0", name: "ERP", apps: [{ id: "acme.erp.orders" }, { id: "acme.erp.stock" }, { id: "acme.erp.legacy" }], routes: [{ path: "/erp", app: "acme.erp.orders" }] }));
+    await install("acme.erp", { version: "1.0.0" });
+    const before = ["acme.erp.orders", "acme.erp.stock"].map((id) => h.rootstock.apps.get(id)!.active);
+    await upload(erp("1.1.0"));
+    h.rootstock.refused.add("DELETE /v1/apps/acme.erp.legacy");
+    const { job } = await install("acme.erp", { version: "1.1.0" });
+    expect(job.status).toBe("compensated");
+    expect(job.steps.find((s: { name: string }) => s.name === "switch").status).toBe("done");
+    expect(job.steps.find((s: { name: string }) => s.name === "remove").status).toBe("failed");
+    expect(job.steps.find((s: { name: string; appId?: string }) => s.name === "switchBack")).toMatchObject({ status: "done" });
+    const back = [...h.rootstock.groups.values()].find((g) => g.rollbackOf)!;
+    expect(back.rollbackOf).toBe(job.steps.find((s: { name: string }) => s.name === "switch").group);
+    const digests = ["acme.erp.orders", "acme.erp.stock"].map((id) => {
+      const a = h.rootstock.apps.get(id)!;
+      return a.deployments.find((d) => d.id === a.active)!.digest;
+    });
+    expect(digests).toEqual(["acme.erp.orders", "acme.erp.stock"].map((id, i) => h.rootstock.apps.get(id)!.deployments.find((d) => d.id === before[i])!.digest));
+  });
+
+  it("stops before switching when a grant does not cover its package", async () => {
+    await upload(erp("1.0.0"));
+    h.rootstock.missing.set("acme.erp.stock", { app: [], delegate: [], offline: false, egress: ["api.example.com"], public: [] });
+    const { job } = await install("acme.erp", { version: "1.0.0" });
+    expect(job.status).toBe("compensated");
+    expect(job.steps.find((s: { name: string; appId?: string }) => s.name === "upload" && s.appId === "acme.erp.stock")).toMatchObject({ status: "failed", error: { code: "E_SCOPE_NOT_GRANTED" } });
+    expect(job.steps.find((s: { name: string }) => s.name === "switch").status).toBe("pending");
+    expect(h.rootstock.groups.size).toBe(0);
+    expect(h.rootstock.apps.get("acme.erp.orders")!.grant).toBeUndefined();
   });
 });
 

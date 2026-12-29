@@ -399,7 +399,13 @@ interface InstallJob {
 
 - `POST …/install` 的校验：`plan.blocking` 不为空时返回 `409 E_CONFLICT`（`detail.blocking`）；缺少必需的 secret 时返回 `422 E_INVALID`（`detail.secrets` 是 `"<appId> <名字>"` 列表）；版本比已安装的旧时返回 `400`，应改用 rollback。secret 在返回 202 之前就已写入 Rootstock，不会保存在 BizSnap。
 - 同一租户同一时刻只能有一个安装任务（`409 E_CONFLICT`）。任务在后台执行，Shell 轮询 `GET /api/admin/jobs/{id}`（建议间隔 1 s）。
-- 执行顺序：后端（按依赖顺序，每个后端依次 `putGrant → putResources → putSecret → putPackage → deploy`）全部成功后再发布前端、写入目录，`catalog.revision` 加 1，推送 `catalog.changed`。失败时对本任务已部署的后端做补偿（新装的卸载，升级的回滚），状态为 `compensated`。
+- 执行顺序（`InstallJob.steps`）：
+  - 只有一个后端：`resources`（配额）→ `deploy`（`putPackage`，再 `deploy({ grant, requireGrant })`：授权在切换前一刻写入，缺少包申请的任何一项时返回 `E_SCOPE_NOT_GRANTED`，不切换）。
+  - 多个后端：每个后端依次 `grant` → `resources` → `upload`（`putPackage`，再用 `GET …/packages/{digest}/auth-requests` 核对授权，缺项时返回 `409 E_SCOPE_NOT_GRANTED`，`detail.missing`），全部就绪后 `switch`：在一个 Rootstock 部署组里同时迁移、冒烟检查、切换，要么全部切换，要么都不切换。
+  - 回滚任务：每个后端 `grant` → `resources` → `rollback`。
+  - 之后移除新版本不再包含的后端（`remove`），最后 `catalog`：发布前端、写入目录，`catalog.revision` 加 1，推送 `catalog.changed`。
+  - 只有管理员批准了某个后端的全部 `needsApproval` 项时才核对它的授权（`requireGrant`）。
+- 失败时补偿，状态为 `compensated`：已切换的部署组整组切回（`switchBack`），再逐个后端复原代码和授权（`undo`：新装的卸载，升级的回滚）。
 
 ### 7.3a 组织单元
 

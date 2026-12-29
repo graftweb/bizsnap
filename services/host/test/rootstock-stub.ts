@@ -30,7 +30,26 @@ export interface StubApp {
   resources?: unknown;
 }
 
-const error = (status: number, code: string, message = code) => Response.json({ error: { code, message } }, { status });
+const error = (status: number, code: string, message = code, detail?: unknown) => Response.json({ error: { code, message, ...(detail ? { detail } : {}) } }, { status });
+
+export interface StubMissing {
+  app: { resource: string; access: string[] }[];
+  delegate: { resource: string; access: string[] }[];
+  offline: boolean;
+  egress: string[];
+  public: string[];
+}
+
+export interface StubGroup {
+  id: string;
+  status: "running" | "active" | "failed";
+  createdAt: number;
+  items: { appId: string; digest: string; deployment: string; status: string }[];
+  error?: { code: string; message: string; appId?: string };
+  rollbackOf?: string;
+  /** Each app's active deployment before the group. */
+  before: Record<string, string | null>;
+}
 
 export function createRootstockStub() {
   const calls: StubCall[] = [];
@@ -41,6 +60,20 @@ export function createRootstockStub() {
   const apps = new Map<string, StubApp>();
   /** App ids whose next deployments fail their smoke check. */
   const failing = new Set<string>();
+  /** What each app's grant lacks for its packages (GET packages/{digest}/auth-requests, requireGrant); nothing when absent. */
+  const missing = new Map<string, StubMissing>();
+  const groups = new Map<string, StubGroup>();
+  /** Calls answered with a 500, by "<method> <path>". */
+  const refused = new Set<string>();
+  const lacks = (id: string) => {
+    const x = missing.get(id);
+    return !!x && (x.app.length > 0 || x.delegate.length > 0 || x.offline || x.egress.length > 0 || x.public.length > 0);
+  };
+  const noneMissing = (): StubMissing => ({ app: [], delegate: [], offline: false, egress: [], public: [] });
+  const activate = (x: StubApp, dep: StubDeployment) => {
+    for (const o of x.deployments) if (o.status === "active") o.status = "superseded";
+    x.active = dep.id;
+  };
   let n = 0;
   const app = (id: string) => {
     let a = apps.get(id);
@@ -58,6 +91,7 @@ export function createRootstockStub() {
       if (type.includes("x-www-form-urlencoded")) body = Object.fromEntries(new URLSearchParams(text));
       calls.push({ method: req.method, path: url.pathname, body });
       const p = url.pathname;
+      if (refused.has(`${req.method} ${p}`)) return error(500, "E_INTERNAL", "refused by the test");
       if (p === "/.well-known/jwks.json") return Response.json(jwks);
       const g = /^\/[a-z0-9-]+\/([^/]+)(\/.*)$/.exec(p);
       if (g && !p.startsWith("/v1/")) {
@@ -92,6 +126,11 @@ export function createRootstockStub() {
           x.grant = { ...(body as object), appId: id, grantId: "g-" + id, revision: (x.grant?.revision ?? 0) + 1 };
           return Response.json(x.grant);
         }
+        const ar = /^packages\/([^/]+)\/auth-requests$/.exec(rest);
+        if (ar && req.method === "GET") {
+          if (!a?.packages.has(decodeURIComponent(ar[1]!))) return error(404, "E_NOT_FOUND", "no such package");
+          return Response.json({ appId: id, version: "x", manifestHash: "h", requested: noneMissing(), missing: missing.get(id) ?? noneMissing(), ...(a.grant ? { grant: a.grant } : {}) });
+        }
         if (rest.startsWith("packages/") && req.method === "PUT") {
           app(id).packages.add(rest.slice(9));
           return new Response(null, { status: 200 });
@@ -102,14 +141,20 @@ export function createRootstockStub() {
         }
         if (rest === "deployments" && req.method === "POST") {
           const x = app(id);
-          const d = body as { digest: string; expectedActive?: string | null };
+          const d = body as { digest: string; expectedActive?: string | null; grant?: Record<string, unknown> & { ifMatch?: number }; requireGrant?: boolean };
           if (!x.packages.has(d.digest)) return error(404, "E_NOT_FOUND", "no such package");
           if (d.expectedActive !== undefined && d.expectedActive !== x.active) return error(409, "E_CONFLICT");
-          const dep: StubDeployment = { id: "d" + ++n, appId: id, digest: d.digest, version: "x", schemaVersion: 1, status: failing.has(id) ? "failed" : "active", createdAt: Date.now() };
+          if (d.grant && (d.grant.ifMatch ?? 0) !== (x.grant?.revision ?? 0)) return error(409, "E_CONFLICT", "the grant changed");
+          if (d.requireGrant && lacks(id)) return error(409, "E_SCOPE_NOT_GRANTED", "the grant lacks what the package asks for", { missing: missing.get(id) });
+          const dep: StubDeployment & { grantRevision?: number } = { id: "d" + ++n, appId: id, digest: d.digest, version: "x", schemaVersion: 1, status: failing.has(id) ? "failed" : "active", createdAt: Date.now() };
           if (failing.has(id)) dep.error = { code: "E_DEPLOY_CHECK_FAILED", message: "health check failed" };
           else {
-            for (const o of x.deployments) if (o.status === "active") o.status = "superseded";
-            x.active = dep.id;
+            if (d.grant) {
+              const { ifMatch: _, ...g } = d.grant;
+              x.grant = { ...g, appId: id, grantId: "g-" + id, revision: (x.grant?.revision ?? 0) + 1 };
+              dep.grantRevision = x.grant.revision;
+            }
+            activate(x, dep);
           }
           x.deployments.push(dep);
           return Response.json(dep);
@@ -135,6 +180,54 @@ export function createRootstockStub() {
         }
         if (rest === "data" && req.method === "DELETE") return Response.json({ appId: id });
       }
+      if (p === "/v1/deployment-groups" && req.method === "POST") {
+        const items = (body as { items: { appId: string; digest: string; expectedActive?: string | null }[] }).items;
+        for (const it of items) {
+          const x = apps.get(it.appId);
+          if (!x?.packages.has(it.digest)) return error(404, "E_NOT_FOUND", "no such package");
+          if (it.expectedActive !== undefined && it.expectedActive !== x.active) return error(409, "E_CONFLICT");
+        }
+        const g: StubGroup = { id: "grp" + ++n, status: "active", createdAt: Date.now(), items: [], before: {} };
+        const bad = items.find((it) => failing.has(it.appId));
+        for (const it of items) {
+          const x = app(it.appId);
+          g.before[it.appId] = x.active;
+          const dep: StubDeployment = { id: "d" + ++n, appId: it.appId, digest: it.digest, version: "x", schemaVersion: 1, status: bad ? "failed" : "active", createdAt: Date.now() };
+          if (!bad) activate(x, dep);
+          x.deployments.push(dep);
+          g.items.push({ appId: it.appId, digest: it.digest, deployment: dep.id, status: dep.status });
+        }
+        if (bad) {
+          g.status = "failed";
+          g.error = { code: "E_DEPLOY_CHECK_FAILED", message: "health check failed", appId: bad.appId };
+        }
+        groups.set(g.id, g);
+        return Response.json(g);
+      }
+      const gm = /^\/v1\/deployment-groups\/([^/]+)(\/rollback)?$/.exec(p);
+      if (gm) {
+        const g = groups.get(decodeURIComponent(gm[1]!));
+        if (!g) return error(404, "E_NOT_FOUND");
+        if (!gm[2]) return Response.json(g);
+        if (g.status !== "active") return error(409, "E_CONFLICT");
+        const back: StubGroup = { id: "grp" + ++n, status: "active", createdAt: Date.now(), items: [], before: {}, rollbackOf: g.id };
+        for (const it of g.items) {
+          const x = app(it.appId);
+          back.before[it.appId] = x.active;
+          const to = x.deployments.find((d) => d.id === g.before[it.appId]);
+          if (to) {
+            const dep: StubDeployment = { ...to, id: "d" + ++n, status: "active", createdAt: Date.now() };
+            x.deployments.push(dep);
+            activate(x, dep);
+            back.items.push({ appId: it.appId, digest: dep.digest, deployment: dep.id, status: "active" });
+          } else {
+            for (const o of x.deployments) if (o.status === "active") o.status = "superseded";
+            x.active = null;
+          }
+        }
+        groups.set(back.id, back);
+        return Response.json(back);
+      }
       if (req.method === "DELETE") return new Response(null, { status: 204 });
       if (/^\/v1\/users\/[^/]+\/revoke$/.test(p)) return Response.json({ userId: p.split("/")[3], before: Date.now() });
       if (/^\/v1\/users\/[^/]+\/purge$/.test(p)) return Response.json({ userId: p.split("/")[3], apps: [] });
@@ -142,5 +235,5 @@ export function createRootstockStub() {
       return Response.json(body && typeof body === "object" ? body : {});
     },
   };
-  return { fetcher: fetcher as unknown as Fetcher, calls, apps, failing, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
+  return { fetcher: fetcher as unknown as Fetcher, calls, apps, failing, missing, groups, refused, jwks, gateway, last: (path: string | RegExp) => [...calls].reverse().find((c) => (typeof path === "string" ? c.path === path : path.test(c.path))) };
 }
