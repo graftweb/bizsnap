@@ -155,7 +155,7 @@ curl -X POST https://<任一租户子域名，例如 ops>.<BASE_DOMAIN>/api/oper
   -d '{"id":"acme","name":"Acme","admin":{"login":"admin","name":"管理员","password":"<至少 10 个字符>"}}'
 ```
 
-运营接口不按子域名区分租户，任何子域名都可以调用。这个请求会依次完成：在 D1 中创建租户和管理员、生成签名密钥、在 Rootstock 登记租户（issuer、JWKS、`hostUrl = https://acme.<BASE_DOMAIN>/host/v1`、令牌 120 s）、声明 host scopes、部署平台 App。返回值中的 `platform.installed` 应为 `true`；如果是 `false`，修复后执行：
+运营接口不按子域名区分租户，任何子域名都可以调用。管理员首次登录后必须修改这个初始密码（自动化测试可以传 `"mustChangePassword": false` 关闭，`npm run smoke` 和 `npm run dev:full` 就是这样做的）。这个请求会依次完成：在 D1 中创建租户和管理员、生成签名密钥、在 Rootstock 登记租户（issuer、JWKS、`hostUrl = https://acme.<BASE_DOMAIN>/host/v1`、令牌 120 s）、声明 host scopes、部署平台 App。返回值中的 `platform.installed` 应为 `true`；如果是 `false`，修复后执行：
 
 ```sh
 curl -X POST https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/platform -H "authorization: Bearer $OPERATOR_KEY"

@@ -60,7 +60,7 @@ if (flags.env) {
 if (!operatorKey) fail("OPERATOR_KEY is not set");
 
 const tenant = "smoke-" + randomBytes(3).toString("hex");
-const admin = { login: "smoke", name: "Smoke test", password: randomBytes(18).toString("base64url") };
+const admin = { login: "smoke", name: "Smoke test", password: randomBytes(18).toString("base64url"), mustChangePassword: false };
 const base = tenantUrl(tenant);
 const origin = new URL(base).origin;
 const op = { authorization: "Bearer " + operatorKey };
