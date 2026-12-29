@@ -22,11 +22,7 @@
     "jsx": "react-jsx"
   },
   "include": [
-    "packages/manifest/src",
-    "packages/manifest/test",
-    "packages/sdk/src",
-    "packages/sdk/test",
-    "packages/ui/src",
-    "packages/ui/test"
+    "packages/*/src",
+    "packages/*/test"
   ]
 }

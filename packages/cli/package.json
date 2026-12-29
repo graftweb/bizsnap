@@ -1,0 +1,32 @@
+{
+  "name": "@bizsnap/cli",
+  "version": "0.0.0",
+  "description": "The bizsnap command: check and pack BizSnap App packages",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/graftweb/bizsnap.git",
+    "directory": "packages/cli"
+  },
+  "type": "module",
+  "bin": {
+    "bizsnap": "dist/bin.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@bizsnap/manifest": "0.0.0"
+  }
+}
