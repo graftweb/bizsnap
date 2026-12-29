@@ -44,6 +44,8 @@ export function adminApi(base = "/api", fetcher: typeof fetch = (...a) => fetch(
     }
     const res = await fetcher(base + path, init);
     if (res.status === 204) return undefined as T;
+    // Anything but JSON (the dev server's index.html, without a host backend behind it) means there is no backend.
+    if (!(res.headers.get("content-type") ?? "").includes("json")) throw new ApiError(404, "E_NO_BACKEND", "the host backend is not reachable");
     const json = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string; detail?: Record<string, unknown> } } | null;
     if (!res.ok) throw new ApiError(res.status, json?.error?.code ?? "HTTP_" + res.status, json?.error?.message ?? res.statusText, json?.error?.detail);
     return json as T;

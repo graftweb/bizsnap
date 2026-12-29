@@ -38,6 +38,12 @@ describe("admin api", () => {
     expect(calls[0]).toEqual({ url: "/api/admin/packages", method: "POST", type: "application/octet-stream", body: "raw" });
   });
 
+  it("reports a missing backend when the answer is not JSON", async () => {
+    const { api } = recorder(() => new Response("<!doctype html>", { headers: { "content-type": "text/html" } }));
+    const e = await api.users.list().catch((x: unknown) => x);
+    expect([(e as ApiError).status, (e as ApiError).code]).toEqual([404, "E_NO_BACKEND"]);
+  });
+
   it("turns error bodies into ApiError", async () => {
     const { api } = recorder(() => Response.json({ error: { code: "E_CONFLICT", message: "the tenant needs at least one active administrator", detail: { users: 1 } } }, { status: 409 }));
     const e = await api.roles.remove("admin").catch((x: unknown) => x);
