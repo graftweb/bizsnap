@@ -119,7 +119,11 @@ async function main() {
   if (created.status === 201) {
     const body = await created.json();
     console.log(`created the tenant "${TENANT}"` + (body.platform?.installed ? " with the platform app" : ": the platform app failed: " + body.platform?.error));
-  } else if (created.status !== 409) console.error("creating the tenant failed:", created.status, await created.text());
+  } else if (created.status === 409) {
+    const body = await created.json().catch(() => ({}));
+    // Rootstock knows the tenant but the host does not (its data was deleted on its own): start both from empty.
+    if (body.error?.detail?.rootstock) console.error(`the tenant "${TENANT}" exists in Rootstock only; run npm run dev:full -- --reset`);
+  } else console.error("creating the tenant failed:", created.status, await created.text());
 
   run("shell", bin("vite"), ["--port", String(PORTS.shell), "--strictPort"], { cwd: join(root, "apps/shell"), env: { VITE_BIZSNAP_API: "http", BIZSNAP_HOST_URL: HOST } });
   await waitFor(SHELL + "/", "the Shell");

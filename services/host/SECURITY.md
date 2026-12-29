@@ -50,6 +50,7 @@
 `OPERATOR_KEY` 以恒定时间比较。运营接口不按租户区分，任何子域名都能调用，所以：
 
 - `OPERATOR_KEY` 至少 32 字节随机数，只放在 secret 中，不写进仓库和日志。
+- 创建租户时，如果 Rootstock 里已有同名租户（同一网关上的另一个 Host，例如预发布），默认拒绝（`409`）：否则新 Host 会改写它的 issuer、公钥和 `hostUrl`，接管其中的 App 和数据。确实要接管时显式传 `adopt: true`，审计记下原来的 issuer。预发布和正式环境最好使用不同的 Rootstock 网关，或者至少使用不同的租户名。
 - 建议在 Cloudflare 上用 WAF 规则或 Access 把 `/api/operator/*` 限制在运营方的来源地址。
 
 ## 7. 包上传（ASVS V12）

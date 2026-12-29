@@ -505,7 +505,7 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
-| `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password, mustChangePassword? } }`（`mustChangePassword` 缺省 true：与管理员给新用户设的初始密码一样，首次登录后必须改密码；自动化测试可显式设为 false） | 201 `TenantInfo & { platform?: { installed: boolean; version?: string; deployment?: string; error?: string } }`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略），声明 host scopes，最后部署平台 App（失败时租户照常可用，可以重试下一项） |
+| `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password, mustChangePassword? }, adopt? }`（`mustChangePassword` 缺省 true：与管理员给新用户设的初始密码一样，首次登录后必须改密码；自动化测试可显式设为 false。Rootstock 里已有同名租户时（例如同一网关上另一个 Host 登记的），返回 `409 E_CONFLICT`，`detail.rootstock` 是它的 `{ issuer, hostUrl? }`，不做任何改动；只有显式带 `adopt: true` 才接管它，连同其中已有的 App 和数据，审计记下原来的 issuer，创建失败时也不删除它） | 201 `TenantInfo & { platform?: { installed: boolean; version?: string; deployment?: string; error?: string } }`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略），声明 host scopes，最后部署平台 App（失败时租户照常可用，可以重试下一项） |
 | `POST /api/operator/tenants/{id}/platform` | — | 200 `{ version, deployment }`：（重新）部署这个构建自带的平台 App；包没有变化时不产生新部署。升级 Host 后对每个租户调用一次 |
 | `GET /api/operator/tenants/{id}/platform` | — | 200 `{ bundled: { version, digest }, active: { deployment, version, digest } \| null, upToDate: boolean }`：租户当前运行的平台 App 是否就是这个构建自带的 |
 | `GET /api/operator/tenants` | — | `Page<TenantInfo & { createdAt: Timestamp }>` |

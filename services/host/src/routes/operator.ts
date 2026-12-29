@@ -67,14 +67,23 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     if (a.mustChangePassword !== undefined && typeof a.mustChangePassword !== "boolean") throw new HttpError(400, "E_INVALID", "admin.mustChangePassword must be a boolean");
     // The operator's initial password is like one an administrator sets for a new user: changed at first sign-in.
     const mustChange = a.mustChangePassword === false ? 0 : 1;
+    if (b.adopt !== undefined && typeof b.adopt !== "boolean") throw new HttpError(400, "E_INVALID", "adopt must be a boolean");
+    const adopt = b.adopt === true;
     if (await first(c.env.DB, "SELECT 1 FROM tenants WHERE id = ?", id)) throw conflict("the tenant exists");
+    // A Rootstock tenant of that name may belong to another host (a preview on the same gateway): registering
+    // would take over its apps and data. Only when the operator says so.
+    const operator = operatorClient(c.env);
+    const existing = await operator.getTenant(id).catch((e) => {
+      if (e instanceof RootstockApiError && e.code === "E_NOT_FOUND") return undefined;
+      throw new HttpError(502, "E_UPSTREAM", "Rootstock: " + (e as Error).message);
+    });
+    if (existing && !adopt) throw new HttpError(409, "E_CONFLICT", `Rootstock already has a tenant "${id}" (issuer ${existing.issuer}); pass adopt: true to take it over with its apps and data`, { rootstock: { issuer: existing.issuer, ...(existing.hostUrl ? { hostUrl: existing.hostUrl } : {}) } });
 
     const { publicJwk, privateJwk } = await generateSigningKey("EdDSA");
     const sealed = await seal(c.env.KEY_ENCRYPTION_KEY, id, JSON.stringify(privateJwk));
     const now = Date.now();
     const row: TenantRow = { id, name, logo_url: null, brand_color: null, settings: JSON.stringify(DEFAULT_SETTINGS), signing_key: sealed, catalog_revision: 0, created_at: now };
     dropClients(id);
-    const operator = operatorClient(c.env);
     await call(
       operator.putTenant(id, {
         issuer: issuerOf(c.env, id),
@@ -91,10 +100,11 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
         ...BUILTIN_ROLES.map((r) => stmt(c.env.DB, "INSERT INTO roles (tenant_id, id, name, permissions, builtin) VALUES (?, ?, ?, ?, 1)", id, r.id, JSON.stringify(r.name), JSON.stringify(r.permissions))),
         stmt(c.env.DB, "INSERT INTO users (tenant_id, id, login, name, email, must_change_password, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, userId, login, adminName, email ?? null, mustChange, await hashPassword(password), now),
         stmt(c.env.DB, "INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES (?, ?, 'admin')", id, userId),
-        stmt(c.env.DB, "INSERT INTO audit (tenant_id, at, action, actor_type, target, data) VALUES (?, ?, 'tenant.create', 'operator', ?, ?)", id, now, JSON.stringify({ type: "user", id: userId, label: adminName }), JSON.stringify({ admin: login, adminPermission: ADMIN_PERMISSION })),
+        stmt(c.env.DB, "INSERT INTO audit (tenant_id, at, action, actor_type, target, data) VALUES (?, ?, 'tenant.create', 'operator', ?, ?)", id, now, JSON.stringify({ type: "user", id: userId, label: adminName }), JSON.stringify({ admin: login, adminPermission: ADMIN_PERMISSION, ...(existing ? { adoptedFrom: existing.issuer } : {}) })),
       ]);
     } catch (e) {
-      await operator.deleteTenant(id).catch(() => {});
+      // An adopted tenant keeps its apps and data; it stays registered to this host.
+      if (!existing) await operator.deleteTenant(id).catch(() => {});
       dropClients(id);
       throw e;
     }
