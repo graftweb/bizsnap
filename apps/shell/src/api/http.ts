@@ -17,6 +17,19 @@ export class ApiError extends Error {
   }
 }
 
+const HINT_KEY = "bizsnap.signedIn";
+
+/** Whether this browser had a session the last time (the cookie itself is HttpOnly); sets it when given. */
+function hint(on?: boolean): boolean {
+  try {
+    if (on === true) localStorage.setItem(HINT_KEY, "1");
+    else if (on === false) localStorage.removeItem(HINT_KEY);
+    return localStorage.getItem(HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** The host backend over HTTP: same origin, session cookie, JSON bodies (the backend's CSRF rule). */
 export function httpApi(base = "/api"): ShellApi {
   const req = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
@@ -52,21 +65,50 @@ export function httpApi(base = "/api"): ShellApi {
   let usePlatform = true;
   const signedIn = (s: Session) => {
     user = s.user.id;
+    hint(true);
     return s;
   };
+  // Signed in the last time in this browser: the catalog and the platform's token are asked for together with the
+  // session, not after it (a round trip less at start). What a session that is not one gets is dropped.
+  let early: Promise<Catalog> | undefined;
 
   return {
-    session: () =>
-      req<Session>("GET", "/auth/session").then(signedIn, (e: unknown) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
-    login: (login, password) => req<Session>("POST", "/auth/login", { login, password }).then(signedIn),
+    session: () => {
+      if (hint()) {
+        early = req<Catalog>("GET", "/catalog");
+        early.catch(() => {});
+        tokens.get({ target: PLATFORM_APP }).catch(() => {});
+      }
+      return req<Session>("GET", "/auth/session").then(
+        (s) => {
+          if (s.mustChangePassword) early = undefined;
+          return signedIn(s);
+        },
+        (e: unknown) => {
+          early = undefined;
+          if (!(e instanceof ApiError && e.status === 401)) return Promise.reject(e);
+          hint(false);
+          return null;
+        },
+      );
+    },
+    login: (login, password) => {
+      early = undefined;
+      return req<Session>("POST", "/auth/login", { login, password }).then(signedIn);
+    },
     logout: () => {
       tokens.invalidate();
       auditBackends.clear();
+      hint(false);
       return req<void>("POST", "/auth/logout", {});
     },
     changePassword: (current, next) => req<void>("POST", "/auth/password", { current, next }),
     updateMe: (patch) => req<UserInfo>("PATCH", "/me", patch),
-    catalog: () => req<Catalog>("GET", "/catalog"),
+    catalog: () => {
+      const c = early;
+      early = undefined;
+      return c ?? req<Catalog>("GET", "/catalog");
+    },
     prefs: async () => {
       try {
         const p = await platform.load();

@@ -13,7 +13,7 @@ import { EMPTY_INDEX, indexCatalog, matchRoute, type CatalogIndex } from "../cat
 import { Toaster } from "../components/toaster";
 import { AuditSink } from "../graft/audit";
 import { exposeBackendProxy, TokenCache } from "../graft/backend";
-import { syncCatalog, type SyncAction } from "../graft/catalog-sync";
+import { downloadPackage, syncCatalog, type SyncAction } from "../graft/catalog-sync";
 import { exposeShellContracts, type WidgetFrame } from "../graft/contracts";
 import { createShellHost, userContext } from "../graft/host";
 import { resolveNavTarget } from "../graft/nav";
@@ -133,13 +133,14 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
   // Catalog and preferences.
   useEffect(() => {
     let live = true;
-    Promise.all([api.catalog(), api.prefs().catch(() => DEFAULT_PREFS)]).then(
-      ([c, p]) => {
-        if (!live) return;
-        setCatalog(c);
-        setPrefs(p);
-      },
+    // The catalog as soon as it is there: the apps' packages download while the preferences load.
+    api.catalog().then(
+      (c) => live && setCatalog(c),
       (e: unknown) => live && setFailure(e),
+    );
+    api.prefs().then(
+      (p) => live && setPrefs(p),
+      () => live && setPrefs(DEFAULT_PREFS),
     );
     return () => {
       live = false;
@@ -299,12 +300,12 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     };
     (async () => {
       if (first) {
-        await syncCatalog(host.apps, apps.filter((a) => a.appId === first), { onAction, keep: () => true });
+        await syncCatalog(host.apps, apps.filter((a) => a.appId === first), { onAction, keep: () => true, download: downloadPackage });
         // The rest once the app on screen has had its start.
         await new Promise<void>((r) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => r(), { timeout: 3000 }) : setTimeout(r, 500)));
         if (!live) return;
       }
-      const actions = await syncCatalog(host.apps, apps, { onAction });
+      const actions = await syncCatalog(host.apps, apps, { onAction, download: downloadPackage });
       if (live && actions.some((a) => a.type === "failed")) toast.error(t("sync.failed"));
     })().catch((e: unknown) => live && toast.error(t("sync.failed"), { description: String(e) }));
     return () => {

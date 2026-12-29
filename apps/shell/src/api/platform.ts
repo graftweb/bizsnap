@@ -74,6 +74,9 @@ export function prefsFrom(values: Partial<Record<string, unknown>>): Prefs {
   return out;
 }
 
+/** The keys an administrator can set defaults of. */
+const DEFAULTED = ["sidebar", "dashboard", "theme"] as const;
+
 /** The user's preferences in the platform app. Only keys that changed are written. */
 export class PlatformPrefs {
   #revisions = new Map<string, number>();
@@ -82,6 +85,16 @@ export class PlatformPrefs {
   constructor(private readonly backend: Backend) {}
 
   async load(): Promise<Prefs> {
+    // The defaults are asked for with the user's own values, not after them: one round trip at start.
+    const defaultsOf = new Map(
+      DEFAULTED.map((key) => [
+        key,
+        this.backend
+          .fetch("/prefs/defaults?key=" + key)
+          .then((r) => json<{ items: { role?: string | null; value: unknown }[] }>(r))
+          .catch(() => undefined),
+      ]),
+    );
     const { items } = await json<{ items: PrefRecord[] }>(await this.backend.fetch("/prefs"));
     const values: Record<string, unknown> = {};
     for (const r of items) {
@@ -92,13 +105,10 @@ export class PlatformPrefs {
     }
     // What the administrator set up for the user's roles (else the tenant), where the user has nothing of their
     // own: remembered as saved, so that it is only written once the user changes it.
-    for (const key of ["sidebar", "dashboard", "theme"] as const) {
+    for (const key of DEFAULTED) {
       if (key in values) continue;
       this.#saved.delete(key);
-      const d = await this.backend
-        .fetch("/prefs/defaults?key=" + key)
-        .then((r) => json<{ items: { role?: string | null; value: unknown }[] }>(r))
-        .catch(() => undefined);
+      const d = await defaultsOf.get(key);
       const item = d?.items.find((i) => i.role) ?? d?.items.find((i) => !i.role);
       if (item) {
         values[key] = item.value;
