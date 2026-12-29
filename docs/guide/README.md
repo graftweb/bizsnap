@@ -20,7 +20,7 @@
 
 ## 0. 快速开始
 
-在任意目录用已发布的 CLI 创建 App。需要 npm 11 或更高版本（Node 24 自带；Node 22 下用 `npx -y npm@11 install`）。
+在任意目录用已发布的 CLI 创建 App。需要 npm 11 或更高版本（Node 24 自带；Node 22 下用 `npx -y npm@11 install`）。npm 10 安装时会报 `edgesOut` 错误；`bizsnap new` 检测到 npm 低于 11 时会给出提示，模板的 `engines` 也写明了 `npm >= 11`。
 
 ```sh
 npx @bizsnap/cli new fullstack my-stock --id acme.stock # 模板：app-routed、app-single、backend、fullstack

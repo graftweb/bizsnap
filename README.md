@@ -41,7 +41,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Write a Mini App
 
-Anywhere, with npm 11 or later (Node 24 ships it):
+Anywhere, with npm 11 or later (Node 24 ships it; with Node 22, `npx -y npm@11 install`). npm 10 fails to install the app, with an `edgesOut` error:
 
 ```sh
 npx @bizsnap/cli new fullstack my-stock --id acme.stock # or app-routed, app-single, backend
