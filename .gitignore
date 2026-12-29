@@ -16,3 +16,4 @@ playwright-report/
 packages/cli/templates/
 .deploy/
 services/host/wrangler.deploy-*.json
+backups/
