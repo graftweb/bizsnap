@@ -68,8 +68,14 @@ export async function readOnlyChecks({ opsUrl, tenantUrl, operatorKey, tenantHea
       [
         "GET /api/operator/health",
         async () => {
-          const r = await request(opsUrl + "/api/operator/health", { headers: op });
-          if (r.status !== 200) throw new Error(r.json?.checks ? JSON.stringify(r.json.checks) : describe(r));
+          // Right after a deployment the Rootstock binding can answer 404 for a few seconds.
+          const until = Date.now() + waitMs;
+          for (;;) {
+            const r = await request(opsUrl + "/api/operator/health", { headers: op });
+            if (r.status === 200) return "Rootstock via " + r.json.rootstockVia;
+            if (r.status !== 503 || Date.now() > until) throw new Error(r.json?.checks ? JSON.stringify(r.json.checks) : describe(r));
+            await sleep(2500);
+          }
         },
       ],
       [
