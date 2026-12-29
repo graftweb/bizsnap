@@ -186,7 +186,7 @@ acme-crm-1.2.0.bizsnap
 - **同一页面只有一个路径绑定**（这是 Graft 的限制）：主体区一次只显示一个 Mini App。切换后，原 App 通过 keepAlive 保留并进入休眠，回来时恢复状态；同时最多保留 2–3 个，其余交给 LRU 回收。
 - 侧面板（例如“通知详情”“快速创建”）用参数绑定 `bind: { param: "panel" }`，作为右侧抽屉。
 - 深链、刷新、前进后退由 Graft 的路由绑定负责；Host 服务端（SPA fallback）对所有已绑定路径都返回 Shell 页面。
-- 跨 App 跳转、跳到 Host 页面：Mini App 调用 `bizsnap.nav.open({ to: { route: "/crm/deals/42" } | { app, route } | { href } , newTab? })`，由 Host 用 `binding.hostUrlFor` 或 RR 导航完成。iframe 没有 top navigation 权限，这是唯一的办法。
+- 跨 App 跳转、跳到 Host 页面：Mini App 调用 `bizsnap.nav.open({ path: "/crm/deals/42" } | { app, route }, { replace?, newTab?, panel? })`，由 Host 用 `binding.hostUrlFor` 或 RR 导航完成。iframe 没有 top navigation 权限，这是唯一的办法。
 
 ### 4.3 仪表盘
 
@@ -225,7 +225,7 @@ acme-crm-1.2.0.bizsnap
 | 命名空间 | 方法 / 事件 | 说明 | 所需权限 |
 |---|---|---|---|
 | `bizsnap.user` | `me()` → `{ id, name, email?, avatarUrl?, locale, timeZone, roles, tenant: { id, name } }` | 只含显示信息，不含凭据 | 无 |
-| `bizsnap.nav` | `open(target, { replace?, newTab? })`、`hrefFor(target)`；`target` 为 `{ path }` 或 `{ app, route? }` | 跨 App 跳转、生成链接；App 内部路由照常用自己的路由器 | 无 |
+| `bizsnap.nav` | `open(target, { replace?, newTab?, panel? })`、`hrefFor(target)`、`closePanel()`；`target` 为 `{ path }` 或 `{ app, route? }` | 跨 App 跳转、生成链接；`panel: true` 在侧边面板中打开某 App 的路由（URL 中保留，刷新后仍在）；App 内部路由照常用自己的路由器 | 无 |
 | `bizsnap.ui` | `toast(opts)` → 是否点了操作按钮、`confirm(opts)` → `boolean`、`shortcut(key)` → 是否已处理 | Host 级 UI；焦点在 iframe 内时，SDK 转发全局快捷键 | 无（有频率限制） |
 | `bizsnap.perm` | `check(perms)` → `Record<perm, boolean>`、`request(perms, { reason? })` → `{ granted, denied }`；事件 `changed` → `{ granted, revoked }` | 见 §6；`request` 调用时设 `timeoutMs: 0` | 无 |
 | `bizsnap.notify` | 事件 `received` → `{ id, title, body?, path?, appId, createdAt }` | 前端只接收；发送由 App 后端调用 `bizsnap.platform`（需 `app:bizsnap.platform:notify.send`） | 无 |
