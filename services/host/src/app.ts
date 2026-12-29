@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./context.js";
+import { isTransient } from "./db.js";
 import { errorResponse, HttpError, notFound } from "./errors.js";
 import { csrf, tenant } from "./middleware.js";
 import { assertTenantMode } from "./tenant.js";
@@ -38,7 +39,9 @@ export function createApp(options: AppOptions = {}) {
   });
   app.onError((err, c) => {
     if (err instanceof HttpError) return errorResponse(err, c.get("requestId"));
-    console.error("unhandled", c.get("requestId"), err);
+    const transient = isTransient(err);
+    console.error(transient ? "d1 unavailable" : "unhandled", c.get("requestId"), err);
+    if (transient) return errorResponse(new HttpError(503, "E_UNAVAILABLE", "the database is briefly unavailable, try again", undefined, { "retry-after": "1" }), c.get("requestId"));
     return errorResponse(new HttpError(500, "E_INTERNAL", "internal error"), c.get("requestId"));
   });
   app.notFound((c) => errorResponse(notFound("no such endpoint"), c.get("requestId")));
