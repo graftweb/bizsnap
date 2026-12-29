@@ -10,7 +10,7 @@ Status: in development. Design: [docs/design](docs/design/README.md).
 |---|---|
 | [`packages/manifest`](packages/manifest) | `@bizsnap/manifest`: the `bizsnap.json` types, JSON Schema and checks; reading and writing `.bizsnap` packages |
 | [`packages/sdk`](packages/sdk) | `@bizsnap/sdk`: the contracts of the methods and events the Shell offers to Mini Apps; permission names |
-| `packages/ui` | `@bizsnap/ui`: design tokens, themes and components shared by the Shell and Mini Apps |
+| [`packages/ui`](packages/ui) | `@bizsnap/ui`: design tokens, themes and components shared by the Shell and Mini Apps |
 | `apps/shell` | the Shell: the Graft host page |
 | `services/host` | the host backend: accounts, sessions, roles, tokens, the package catalog and the installer (Cloudflare Workers) |
 | `platform/` | `bizsnap.platform`: notifications, business audit and preferences, as a Rootstock app |

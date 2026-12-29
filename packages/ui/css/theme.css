@@ -1,0 +1,309 @@
+/*
+ * BizSnap design tokens, v1. Light values on :root, dark values on .dark.
+ *
+ * In an app or the Shell, after Tailwind:
+ *   @import "tailwindcss";
+ *   @import "@bizsnap/ui/theme.css";
+ *
+ * Tokens keep shadcn/ui's names (--background, --primary …) so generated components use them as they are;
+ * BizSnap's own tokens start with --bs-. Tokens are only ever added within a major version.
+ *
+ * Geist Mono is not bundled by default (it adds about 80 KB of fonts); import "@bizsnap/ui/mono.css" for it.
+ */
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+
+@source "../dist";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bs-tokens-version: 1;
+  --bs-font-scale: 1;
+  --radius: 0.5rem;
+
+  /* Surfaces and text */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.21 0.02 265);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.02 265);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.02 265);
+  --muted: oklch(0.97 0.005 265);
+  --muted-foreground: oklch(0.52 0.02 265);
+  --bs-surface-sunken: oklch(0.985 0.003 265);
+  --bs-foreground-subtle: oklch(0.40 0.02 265);
+
+  /* Interaction */
+  --primary: oklch(0.53 0.19 262);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.96 0.006 265);
+  --secondary-foreground: oklch(0.25 0.02 265);
+  --accent: oklch(0.96 0.02 262);
+  --accent-foreground: oklch(0.30 0.08 262);
+  --ring: oklch(0.53 0.19 262 / 50%);
+  --border: oklch(0.92 0.006 265);
+  --input: oklch(0.89 0.008 265);
+  --bs-border-strong: oklch(0.82 0.01 265);
+  --bs-overlay: oklch(0.21 0.02 265 / 40%);
+
+  /* Status */
+  --destructive: oklch(0.55 0.22 27.3);
+  --bs-destructive-foreground: oklch(0.99 0 0);
+  --bs-success: oklch(0.52 0.13 150);
+  --bs-success-foreground: oklch(0.99 0 0);
+  --bs-warning: oklch(0.75 0.16 75);
+  --bs-warning-foreground: oklch(0.25 0.05 75);
+  --bs-info: oklch(0.53 0.12 230);
+  --bs-info-foreground: oklch(0.99 0 0);
+  --bs-neutral: oklch(0.52 0.02 265);
+  --bs-neutral-foreground: oklch(0.99 0 0);
+  --bs-subtle-mix: 12%;
+
+  /* Charts, in the order series take them */
+  --chart-1: oklch(0.60 0.17 262);
+  --chart-2: oklch(0.68 0.12 195);
+  --chart-3: oklch(0.66 0.15 150);
+  --chart-4: oklch(0.78 0.15 85);
+  --chart-5: oklch(0.70 0.17 50);
+  --chart-6: oklch(0.62 0.20 25);
+  --chart-7: oklch(0.58 0.18 300);
+  --chart-8: oklch(0.60 0.02 265);
+
+  /* Sidebar (the Shell's; an app's secondary navigation may use it) */
+  --sidebar: oklch(0.985 0.003 265);
+  --sidebar-foreground: oklch(0.30 0.02 265);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.95 0.01 265);
+  --sidebar-accent-foreground: oklch(0.21 0.02 265);
+  --sidebar-border: oklch(0.92 0.006 265);
+  --sidebar-ring: var(--ring);
+
+  /* Elevation */
+  --bs-shadow-xs: 0 1px 2px oklch(0 0 0 / 5%);
+  --bs-shadow-sm: 0 1px 3px oklch(0 0 0 / 8%), 0 1px 2px oklch(0 0 0 / 4%);
+  --bs-shadow-md: 0 4px 12px oklch(0 0 0 / 10%);
+  --bs-shadow-lg: 0 12px 32px oklch(0 0 0 / 14%);
+
+  /* Motion */
+  --bs-duration-fast: 120ms;
+  --bs-duration: 200ms;
+  --bs-duration-slow: 300ms;
+  --bs-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --bs-ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Layout */
+  --bs-page-padding: 1rem;
+  --bs-page-max-width: 90rem;
+  --bs-form-max-width: 45rem;
+  --bs-section-gap: 1rem;
+
+  /* Density: comfortable */
+  --bs-control-height: 2.25rem;
+  --bs-row-height: 2.75rem;
+  --bs-card-padding: 1.25rem;
+  --bs-field-gap: 1rem;
+
+  color-scheme: light;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --bs-page-padding: 1.25rem;
+    --bs-section-gap: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --bs-page-padding: 1.5rem;
+  }
+}
+
+/* Density: compact (set by applyTheme from the --bs-density token). Narrow viewports stay comfortable. */
+@media (min-width: 768px) {
+  :root[data-density="compact"] {
+    --bs-control-height: 2rem;
+    --bs-row-height: 2.25rem;
+    --bs-card-padding: 1rem;
+    --bs-field-gap: 0.75rem;
+  }
+}
+
+.dark {
+  --background: oklch(0.16 0.01 265);
+  --foreground: oklch(0.96 0.005 265);
+  --card: oklch(0.20 0.012 265);
+  --card-foreground: oklch(0.96 0.005 265);
+  --popover: oklch(0.22 0.012 265);
+  --popover-foreground: oklch(0.96 0.005 265);
+  --muted: oklch(0.25 0.012 265);
+  --muted-foreground: oklch(0.72 0.015 265);
+  --bs-surface-sunken: oklch(0.13 0.01 265);
+  --bs-foreground-subtle: oklch(0.82 0.01 265);
+
+  --primary: oklch(0.68 0.16 262);
+  --primary-foreground: oklch(0.16 0.01 265);
+  --secondary: oklch(0.27 0.012 265);
+  --secondary-foreground: oklch(0.96 0.005 265);
+  --accent: oklch(0.28 0.04 262);
+  --accent-foreground: oklch(0.92 0.03 262);
+  --ring: oklch(0.68 0.16 262 / 55%);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --bs-border-strong: oklch(1 0 0 / 22%);
+  --bs-overlay: oklch(0 0 0 / 60%);
+
+  --destructive: oklch(0.70 0.19 22.2);
+  --bs-destructive-foreground: oklch(0.16 0.01 265);
+  --bs-success: oklch(0.72 0.15 150);
+  --bs-success-foreground: oklch(0.16 0.01 265);
+  --bs-warning: oklch(0.80 0.15 75);
+  --bs-warning-foreground: oklch(0.20 0.04 75);
+  --bs-info: oklch(0.72 0.12 230);
+  --bs-info-foreground: oklch(0.16 0.01 265);
+  --bs-neutral: oklch(0.72 0.015 265);
+  --bs-neutral-foreground: oklch(0.16 0.01 265);
+  --bs-subtle-mix: 20%;
+
+  --chart-1: oklch(0.68 0.16 262);
+  --chart-2: oklch(0.74 0.11 195);
+  --chart-3: oklch(0.72 0.14 150);
+  --chart-4: oklch(0.82 0.14 85);
+  --chart-5: oklch(0.75 0.16 50);
+  --chart-6: oklch(0.70 0.18 25);
+  --chart-7: oklch(0.68 0.16 300);
+  --chart-8: oklch(0.66 0.02 265);
+
+  --sidebar: oklch(0.18 0.011 265);
+  --sidebar-foreground: oklch(0.90 0.008 265);
+  --sidebar-accent: oklch(0.25 0.014 265);
+  --sidebar-accent-foreground: oklch(0.96 0.005 265);
+  --sidebar-border: oklch(1 0 0 / 8%);
+
+  --bs-shadow-xs: none;
+  --bs-shadow-sm: 0 0 0 1px oklch(1 0 0 / 6%);
+  --bs-shadow-md: 0 4px 12px oklch(0 0 0 / 40%);
+  --bs-shadow-lg: 0 12px 32px oklch(0 0 0 / 50%);
+
+  color-scheme: dark;
+}
+
+/* Subtle backgrounds of the status colours: alerts, light badges, highlighted rows. */
+:root,
+.dark {
+  --bs-success-subtle: color-mix(in oklch, var(--bs-success) var(--bs-subtle-mix), var(--background));
+  --bs-warning-subtle: color-mix(in oklch, var(--bs-warning) var(--bs-subtle-mix), var(--background));
+  --bs-info-subtle: color-mix(in oklch, var(--bs-info) var(--bs-subtle-mix), var(--background));
+  --bs-neutral-subtle: color-mix(in oklch, var(--bs-neutral) var(--bs-subtle-mix), var(--background));
+  --bs-destructive-subtle: color-mix(in oklch, var(--destructive) var(--bs-subtle-mix), var(--background));
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-heading: var(--font-sans);
+
+  /* Tailwind's type scale, with body text at text-sm (14/20) and one step more for dense tables. */
+  --text-dense: 0.8125rem;
+  --text-dense--line-height: 1.25rem;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-bs-surface-sunken: var(--bs-surface-sunken);
+  --color-bs-foreground-subtle: var(--bs-foreground-subtle);
+  --color-bs-border-strong: var(--bs-border-strong);
+  --color-bs-overlay: var(--bs-overlay);
+  --color-bs-destructive-foreground: var(--bs-destructive-foreground);
+  --color-bs-destructive-subtle: var(--bs-destructive-subtle);
+  --color-bs-success: var(--bs-success);
+  --color-bs-success-foreground: var(--bs-success-foreground);
+  --color-bs-success-subtle: var(--bs-success-subtle);
+  --color-bs-warning: var(--bs-warning);
+  --color-bs-warning-foreground: var(--bs-warning-foreground);
+  --color-bs-warning-subtle: var(--bs-warning-subtle);
+  --color-bs-info: var(--bs-info);
+  --color-bs-info-foreground: var(--bs-info-foreground);
+  --color-bs-info-subtle: var(--bs-info-subtle);
+  --color-bs-neutral: var(--bs-neutral);
+  --color-bs-neutral-foreground: var(--bs-neutral-foreground);
+  --color-bs-neutral-subtle: var(--bs-neutral-subtle);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+
+  --shadow-xs: var(--bs-shadow-xs);
+  --shadow-sm: var(--bs-shadow-sm);
+  --shadow-md: var(--bs-shadow-md);
+  --shadow-lg: var(--bs-shadow-lg);
+
+  --ease-out: var(--bs-ease);
+  --ease-in: var(--bs-ease-in);
+  --default-transition-duration: var(--bs-duration-fast);
+}
+
+@layer base {
+  html {
+    /* rem follows the user's browser setting, scaled by the font-scale token. */
+    font-size: calc(100% * var(--bs-font-scale));
+  }
+  *,
+  ::before,
+  ::after {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    @apply bg-background text-foreground font-sans text-sm antialiased;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

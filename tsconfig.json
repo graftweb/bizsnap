@@ -11,13 +11,22 @@
       ],
       "@bizsnap/sdk": [
         "./packages/sdk/src/index.ts"
+      ],
+      "@bizsnap/ui": [
+        "./packages/ui/src/index.ts"
+      ],
+      "@bizsnap/ui/react": [
+        "./packages/ui/src/react.tsx"
       ]
-    }
+    },
+    "jsx": "react-jsx"
   },
   "include": [
     "packages/manifest/src",
     "packages/manifest/test",
     "packages/sdk/src",
-    "packages/sdk/test"
+    "packages/sdk/test",
+    "packages/ui/src",
+    "packages/ui/test"
   ]
 }

@@ -8,6 +8,7 @@ export default defineConfig({
     alias: [
       { find: /^@bizsnap\/manifest$/, replacement: src("manifest") },
       { find: /^@bizsnap\/sdk$/, replacement: src("sdk") },
+      { find: /^@bizsnap\/ui$/, replacement: src("ui") },
     ],
   },
   test: {
