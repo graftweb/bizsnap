@@ -127,7 +127,7 @@ async function updatePlatform() {
 
 async function check() {
   step("read-only checks against " + cfg.opsUrl);
-  const ok = await readOnlyChecks({ opsUrl: cfg.opsUrl, tenantUrl: cfg.tenantUrl, tenantHeader: cfg.tenantHeader, operatorKey: process.env.OPERATOR_KEY });
+  const ok = await readOnlyChecks({ opsUrl: cfg.opsUrl, tenantUrl: cfg.tenantUrl, tenantHeader: cfg.tenantHeader, rootstockUrl: cfg.rootstockUrl, operatorKey: process.env.OPERATOR_KEY });
   if (!ok) fail("the checks failed");
 }
 

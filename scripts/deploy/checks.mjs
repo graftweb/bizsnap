@@ -39,7 +39,7 @@ export async function steps(list, log = console.log) {
  * The checks that change nothing: the Worker answers, its D1, R2 and Rootstock work, the Shell is served, and every
  * tenant runs the bundled platform app and resolves to its catalog. Without the operator key only the first two.
  */
-export async function readOnlyChecks({ opsUrl, tenantUrl, operatorKey, tenantHeader = false, waitMs = 30_000 }, log = console.log) {
+export async function readOnlyChecks({ opsUrl, tenantUrl, operatorKey, rootstockUrl, tenantHeader = false, waitMs = 30_000 }, log = console.log) {
   const op = { authorization: "Bearer " + operatorKey };
   const list = [
     [
@@ -63,6 +63,20 @@ export async function readOnlyChecks({ opsUrl, tenantUrl, operatorKey, tenantHea
       },
     ],
   ];
+  if (rootstockUrl) {
+    list.push([
+      "the Rootstock gateway",
+      async () => {
+        // Under the base domain, the host's wildcard route also matches the gateway's name, and a route wins over its
+        // Custom Domain: the gateway's URL then serves the Shell.
+        const r = await request(rootstockUrl.replace(/\/+$/, "") + "/");
+        if (r.json && "rootstock" in r.json) return;
+        const host = new URL(rootstockUrl).host;
+        if (/text\/html/.test(r.headers.get("content-type") ?? "")) throw new Error(`${host} answers with a web page, not Rootstock: a route of the host covers it; add the Worker route ${host}/* to the Rootstock Worker (DEPLOY.md §10)`);
+        throw new Error(describe(r));
+      },
+    ]);
+  }
   if (operatorKey) {
     list.push(
       [
