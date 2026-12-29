@@ -4,7 +4,7 @@
  */
 import { packageDigest } from "@graftweb/rootstock-protocol";
 import { RootstockApiError } from "@graftweb/rootstock-host";
-import { unpack } from "@bizsnap/manifest";
+import { unpack, type Localized } from "@bizsnap/manifest";
 import { PLATFORM_APP } from "@bizsnap/sdk";
 import type { Env } from "./env.js";
 import { run } from "./db.js";
@@ -54,6 +54,14 @@ export async function platformStatus(env: Env, t: TenantRow, zip: Uint8Array): P
   };
 }
 
+/** What the platform app's scopes are for, in people's languages (its rootstock.json has English only). */
+const PLATFORM_SCOPES: Record<string, Localized> = {
+  "notify.send": { "zh-CN": "向用户发送通知", en: "Send notifications to users" },
+  "inbox.read": { "zh-CN": "查看和清除自己的通知", en: "Read and clear your notifications" },
+  "audit.write": { "zh-CN": "记录业务审计", en: "Record business audit entries" },
+  "prefs.self": { "zh-CN": "查看和修改自己的偏好设置", en: "Read and change your own preferences" },
+};
+
 export async function installPlatform(env: Env, t: TenantRow, zip: Uint8Array): Promise<{ version: string; deployment: string }> {
   const { files, manifest, digest } = await readPlatform(zip);
   const admin = await adminClient(env, t);
@@ -72,7 +80,7 @@ export async function installPlatform(env: Env, t: TenantRow, zip: Uint8Array): 
     PLATFORM_APP,
     PLATFORM_PACKAGE_ID,
     JSON.stringify({ "zh-CN": "BizSnap 平台", en: "BizSnap platform" }),
-    JSON.stringify(manifest.auth?.scopes ?? {}),
+    JSON.stringify(Object.fromEntries(Object.entries(manifest.auth?.scopes ?? {}).map(([name, d]) => [name, PLATFORM_SCOPES[name] ? { ...(d as object), description: PLATFORM_SCOPES[name] } : d]))),
   );
   return { version: manifest.version, deployment: deployment.id };
 }

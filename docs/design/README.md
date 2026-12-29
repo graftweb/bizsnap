@@ -145,6 +145,11 @@ acme-crm-1.2.0.bizsnap
     "app:acme.masterdata.web:customers.read": { "reason": { "zh-CN": "读取客户主数据" } }
   },
 
+  // 本包 scope 的说明（多语言），管理员编辑角色时看到；没写的用 rootstock.json 里的 description
+  "scopes": {
+    "app:acme.crm.web:deals.read": { "description": { "zh-CN": "查看商机", "en": "Read deals" } }
+  },
+
   // 公开接口：其他包的 App 可以被授予的 scope
   "exports": { "scopes": ["app:acme.crm.web:deals.read"] },
 

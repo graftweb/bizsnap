@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, StatusBadge } from "@bizsnap/ui/components";
+import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@bizsnap/ui/components";
 import { useShell } from "../../shell/context";
 import { useAdminApi } from "../context";
 import { useAdminT } from "../i18n";
@@ -33,7 +33,28 @@ interface Totals {
   wallMs?: number;
 }
 
+interface Resource {
+  type: string;
+  bytes?: number;
+  quota?: number;
+  objects?: number;
+  backlog?: number;
+  oldestAgeMs?: number;
+  alerting?: boolean;
+}
+
 const DAY = 86_400_000;
+
+function bytes(n: number | undefined): string {
+  if (n === undefined) return "—";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return (i === 0 ? String(n) : n.toFixed(n < 10 ? 1 : 0)) + " " + units[i];
+}
 
 function logLine(e: LogEntry): string {
   if (e.type === "request") return `${e.method} ${e.path} → ${e.status}${e.code ? " " + e.code : ""}`;
@@ -55,6 +76,7 @@ export function DiagnosticsPage() {
   const logs = useData(() => (app ? api.apps.logs(app, { limit: 100 }) : Promise.resolve(undefined)), [api, app, tick]);
   const totals = (metrics.data?.totals ?? {}) as Totals;
   const items = ((deployments.data?.items ?? []) as Deployment[]).slice(0, 10);
+  const resources = Object.entries(((usage.data as { resources?: Record<string, Resource> } | undefined)?.resources ?? {}) as Record<string, Resource>);
   const lines = ((logs.data?.items ?? []) as LogEntry[]).slice().reverse();
   const failed = deployments.error ?? logs.error;
   return (
@@ -119,7 +141,39 @@ export function DiagnosticsPage() {
               <CardTitle>{t("diag.usage")}</CardTitle>
             </CardHeader>
             <CardContent>
-              <pre className="max-h-64 overflow-auto rounded bg-muted p-3 text-xs">{JSON.stringify(usage.data ?? {}, null, 2)}</pre>
+              {resources.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("diag.noResources")}</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("diag.resource")}</TableHead>
+                      <TableHead>{t("diag.type")}</TableHead>
+                      <TableHead className="text-right">{t("diag.used")}</TableHead>
+                      <TableHead className="text-right">{t("diag.objects")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {resources.map(([binding, r]) => (
+                      <TableRow key={binding}>
+                        <TableCell className="font-mono text-xs">{binding}</TableCell>
+                        <TableCell>{r.type}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {r.type === "queue" ? (
+                            <span className={r.alerting ? "text-destructive" : undefined}>{t("diag.backlog", { n: String(r.backlog ?? 0) })}</span>
+                          ) : (
+                            <>
+                              {bytes(r.bytes)}
+                              {r.quota ? <span className="text-muted-foreground"> / {bytes(r.quota)} ({Math.round(((r.bytes ?? 0) / r.quota) * 100)}%)</span> : null}
+                            </>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{r.objects ?? "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
           <Card>

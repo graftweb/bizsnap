@@ -37,6 +37,7 @@ export function PackageDetailPage() {
   const jobs = useData(() => api.jobs.list({ package: id, limit: 10 }), [api, id]);
   const [trusted, setTrusted] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState(false);
+  const [rollbackTo, setRollbackTo] = useState<string>();
   const [purge, setPurge] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -112,7 +113,7 @@ export function PackageDetailPage() {
                     {installed ? t("pkg.upgrade") : t("pkg.install")}
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={() => void start(() => api.packages.rollback(id, v))} disabled={busy}>
+                  <Button size="sm" variant="outline" onClick={() => setRollbackTo(v)} disabled={busy}>
                     {t("pkg.rollback")}
                   </Button>
                 )}
@@ -182,6 +183,29 @@ export function PackageDetailPage() {
           ))}
         </CardContent>
       </Card>
+
+      <Dialog open={rollbackTo !== undefined} onOpenChange={(open) => !open && setRollbackTo(undefined)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("pkg.rollbackTitle", { name: text(p.name), version: rollbackTo ?? "" })}</DialogTitle>
+            <DialogDescription>{t("pkg.rollbackBody", { from: installed ?? "" })}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRollbackTo(undefined)}>
+              {t("cancel")}
+            </Button>
+            <Button
+              onClick={() => {
+                const v = rollbackTo!;
+                setRollbackTo(undefined);
+                void start(() => api.packages.rollback(id, v));
+              }}
+            >
+              {t("pkg.rollback")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent>

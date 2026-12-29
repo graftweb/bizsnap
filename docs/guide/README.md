@@ -73,6 +73,7 @@ BizSnap 有三类权限：
 | 公开接口 | `bizsnap.json` 的 `exports.scopes` | 只有导出的 scope 能被其他包的 App 申请 |
 
 - 同一个包内的 App 互相调用不需要委托权限，由角色决定。
+- `rootstock.json` 中 scope 的 `description` 只有一种语言。要让管理员在编辑角色时看到自己语言的说明，在 `bizsnap.json` 的 `scopes` 中写多语言说明，例如 `"scopes": { "app:acme.crm.web:deals.read": { "description": { "zh-CN": "查看商机", "en": "Read deals" } } }`。
 - 平台的敏感 scope（通知、审计、用户目录等）不会被自动信任，必须在 `bizsnap.json` 的 `delegated` 中写明理由（安装界面展示给管理员，弹窗展示给用户）。
 - **前端**：`Perm.check([...])` 只查询，不询问；`Perm.request([...], { reason })` 由 Host 弹窗询问用户（等待用户回答，不会超时）；`Perm` 的 `changed` 事件在用户允许或撤销后到达。
 - **后端**：缺少用户委托权限时返回 `403`，错误码 `BIZSNAP_PERMISSION_REQUIRED`，响应体列出权限全名（如 `app:bizsnap.platform:notify.send`）。Shell 的 `rootstock.fetch` 代理看到它后弹窗询问用户，同意后重试一次。因此前端对可能触发询问的调用应不设超时（`backend(app, { timeoutMs: 0 })`）。

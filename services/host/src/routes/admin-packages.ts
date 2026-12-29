@@ -7,7 +7,7 @@ import { conflict, HttpError, invalid, notFound } from "../errors.js";
 import { admin, authed, jsonBody } from "../middleware.js";
 import { iso, type TenantRow } from "../model.js";
 import { createJob, getJob, jobOut, startJob, type JobRow } from "../packages/jobs.js";
-import { plan as makePlan, qualified, type InstallPlan } from "../packages/plan.js";
+import { delegateRequests, plan as makePlan, qualified, type InstallPlan } from "../packages/plan.js";
 import { compareVersions } from "../packages/semver.js";
 import { getInstall, installedPackages, loadVersion, storePackage, type Loaded } from "../packages/store.js";
 import { adminClient, call } from "../rootstock.js";
@@ -166,13 +166,17 @@ export const adminPackageRoutes = new Hono<AppEnv>()
       if (!(await first(c.env.DB, "SELECT 1 FROM app_deployments WHERE tenant_id = ? AND app_id = ? AND package_version = ?", t.id, a.id, version))) throw conflict(`${version} was never installed here, so ${a.id} has no deployment to go back to`);
     }
     const last = await first<{ input: string }>(c.env.DB, "SELECT input FROM jobs WHERE tenant_id = ? AND package_id = ? AND version = ? AND status = 'succeeded' ORDER BY started_at DESC LIMIT 1", t.id, id, version);
-    const before = json<{ approve?: string[]; preTrusted?: string[]; quotas?: Record<string, Record<string, number>> }>(last?.input, {});
+    const before = json<{ approve?: string[]; quotas?: Record<string, Record<string, number>> }>(last?.input, {});
+    // The trust is kept as it is now: the package page changes it outside jobs.
+    // Only what that version asks for.
+    const asked = new Set(target.check.apps.flatMap((a) => delegateRequests(a).map((p) => `${a.id} ${p}`)));
+    const trusted = (await all<{ app_id: string; permission: string }>(c.env.DB, "SELECT app_id, permission FROM pretrusted WHERE tenant_id = ?", t.id)).map((r) => `${r.app_id} ${r.permission}`).filter((k) => asked.has(k));
     const job = await createJob(c.env, t, {
       packageId: id,
       version,
       fromVersion: inst.version,
       kind: "rollback",
-      input: { approve: before.approve ?? [], preTrusted: before.preTrusted ?? [], quotas: before.quotas ?? {}, createRoles: [] },
+      input: { approve: before.approve ?? [], preTrusted: trusted, quotas: before.quotas ?? {}, createRoles: [] },
       target: target.check.apps,
       current: current.check.apps,
       startedBy: c.get("user").id,

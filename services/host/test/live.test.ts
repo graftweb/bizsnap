@@ -45,6 +45,9 @@ describe("platform app", () => {
     expect(p.grant).toMatchObject({ app: [{ resource: "host:push", access: ["call"] }], delegate: [] });
     const row = await h.env.DB.prepare("SELECT package_id, has_back_end FROM apps WHERE app_id = 'bizsnap.platform'").first();
     expect(row).toEqual({ package_id: "bizsnap", has_back_end: 1 });
+    // Administrators read what its scopes are for in their language.
+    const perms = (await h.request("/api/admin/permissions", { cookie: root })).json.items as { permission: string; description?: unknown }[];
+    expect(perms.find((x) => x.permission === "app:bizsnap.platform:notify.send")!.description).toEqual({ "zh-CN": "向用户发送通知", en: "Send notifications to users" });
     // The Shell gets a token for it with the user's base permissions.
     const tok = await h.request("/api/rootstock-token", { body: { target: "bizsnap.platform" }, cookie: root });
     expect(tok.status).toBe(200);

@@ -13,7 +13,7 @@ export interface ValidateOptions {
   files?: Iterable<string>;
 }
 
-const KNOWN = new Set(["$schema", "bizsnap", "id", "version", "name", "description", "icon", "requires", "apps", "routes", "widgets", "shortcuts", "delegated", "exports", "roles"]);
+const KNOWN = new Set(["$schema", "bizsnap", "id", "version", "name", "description", "icon", "requires", "apps", "routes", "widgets", "shortcuts", "delegated", "scopes", "exports", "roles"]);
 const GRID_COLUMNS = 12;
 const GRID_MAX_ROWS = 12;
 
@@ -235,6 +235,19 @@ export function validateManifest(input: unknown, opts: ValidateOptions = {}): Va
       }
       if (!isObj(d)) err(p, "type", `${p} must be an object with a reason`);
       else localized(`${p}.reason`, d.reason, true);
+    }
+  }
+
+  // Descriptions of the package's scopes
+  if (m.scopes !== undefined) {
+    if (!isObj(m.scopes)) err("scopes", "type", "scopes must be an object of scopes to { description }");
+    else for (const [perm, d] of Object.entries(m.scopes)) {
+      const p = `scopes.${perm}`;
+      const parsed = parsePermission(perm);
+      if (!parsed || parsed.kind !== "app" || parsed.scope === "*") err(p, "permission", `"${perm}" must be "app:<appId>:<scope>"`);
+      else if (!appIds.has(parsed.appId)) err(p, "foreign-scope", `"${perm}" is not a scope of an app of this package`);
+      if (!isObj(d)) err(p, "type", `${p} must be an object with a description`);
+      else localized(`${p}.description`, d.description, true);
     }
   }
 

@@ -66,7 +66,7 @@ export const adminMiscRoutes = new Hono<AppEnv>()
     const items: { permission: string; app?: string; description?: Localized }[] = [{ permission: ADMIN_PERMISSION, description: { "zh-CN": "管理后台", en: "Administration" } }];
     for (const a of apps) {
       items.push({ permission: `app:${a.app_id}:*`, app: a.app_id, description: { "zh-CN": "全部功能", en: "Everything" } });
-      for (const [scope, d] of Object.entries(json<Record<string, { description?: string }>>(a.scopes, {}))) items.push({ permission: `app:${a.app_id}:${scope}`, app: a.app_id, ...(d.description ? { description: d.description } : {}) });
+      for (const [scope, d] of Object.entries(json<Record<string, { description?: Localized }>>(a.scopes, {}))) items.push({ permission: `app:${a.app_id}:${scope}`, app: a.app_id, ...(d.description ? { description: d.description } : {}) });
     }
     return c.json({ items });
   })

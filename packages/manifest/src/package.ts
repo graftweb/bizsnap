@@ -201,6 +201,10 @@ export async function checkPackage(input: PackageFiles | Uint8Array): Promise<Ch
 
   // Exports and roles against the scopes the backends declare.
   const scopesOf = new Map(apps.map((a) => [a.id, new Set(a.rootstock?.scopes ?? [])]));
+  for (const s of Object.keys(manifest.scopes ?? {})) {
+    const parsed = parsePermission(s);
+    if (parsed?.kind === "app" && scopesOf.has(parsed.appId) && !scopesOf.get(parsed.appId)!.has(parsed.scope)) warn(`scopes.${s}`, "unknown-scope", `"${s}" is not declared in the auth.scopes of ${parsed.appId}`);
+  }
   (manifest.exports?.scopes ?? []).forEach((s, i) => {
     const parsed = parsePermission(s);
     if (parsed?.kind === "app" && !scopesOf.get(parsed.appId)?.has(parsed.scope)) err(`exports.scopes[${i}]`, "unknown-scope", `"${s}" is not declared in the auth.scopes of ${parsed.appId}`);
