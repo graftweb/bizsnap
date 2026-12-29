@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Makes an app from a release's tarballs, outside the repository, as a developer would once they are on npm:
-// bizsnap new fullstack, npm install, build, test and pack. The @bizsnap/* packages come from the tarballs (an app's
-// direct dependencies on them, which also satisfy theirs on each other), everything else from the registry.
+// bizsnap new fullstack, npm install, build, test and pack. Every @bizsnap/* package comes from the tarballs (npm
+// overrides), everything else from the registry.
 // Usage: node scripts/release/consumer.mjs <version> <dir with the tarballs>
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,17 +26,19 @@ function run(cwd, cmd, ...args) {
   }
 }
 
-// The app's own @bizsnap/* dependencies from the tarballs: installed at the top of node_modules, they satisfy the
-// packages' ^X.Y.Z dependencies on each other too.
+// Every @bizsnap/* package from the tarballs: the app's own dependencies, and through overrides the packages'
+// dependencies on each other (such as @bizsnap/cli's on @bizsnap/manifest, which the app does not name), since this
+// version is not on the registry yet.
 const useTarballs = (file) => {
   const pkg = JSON.parse(readFileSync(file, "utf8"));
   for (const field of ["dependencies", "devDependencies"]) for (const dep of Object.keys(pkg[field] ?? {})) if (specs[dep]) pkg[field][dep] = specs[dep];
+  pkg.overrides = { ...pkg.overrides, ...specs };
   writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");
 };
 
 const tools = join(work, "tools");
 run(work, "mkdir", "tools");
-writeFileSync(join(tools, "package.json"), JSON.stringify({ name: "tools", private: true, dependencies: { "@bizsnap/cli": specs["@bizsnap/cli"], "@bizsnap/manifest": specs["@bizsnap/manifest"] } }, null, 2) + "\n");
+writeFileSync(join(tools, "package.json"), JSON.stringify({ name: "tools", private: true, dependencies: { "@bizsnap/cli": specs["@bizsnap/cli"] }, overrides: specs }, null, 2) + "\n");
 run(tools, "npm", "install", "--no-audit", "--no-fund");
 
 const bizsnap = join(tools, "node_modules", ".bin", "bizsnap");
