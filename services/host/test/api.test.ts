@@ -1,0 +1,179 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { createHarness } from "./harness.js";
+import { decodeJwt } from "./rootstock-stub.js";
+
+const PASSWORD = "correct horse battery";
+let h: ReturnType<typeof createHarness>;
+let root: string;
+
+beforeEach(async () => {
+  h = createHarness();
+  expect((await h.createTenant()).status).toBe(201);
+  root = (await h.login("root", PASSWORD)).cookie;
+});
+
+describe("operator", () => {
+  it("needs the operator key", async () => {
+    const r = await h.request("/api/operator/tenants", { body: { id: "x" }, origin: null });
+    expect(r.status).toBe(401);
+  });
+
+  it("registers the tenant with Rootstock", () => {
+    const put = h.rootstock.last("/v1/tenants/acme")!;
+    expect(put.method).toBe("PUT");
+    const reg = put.body as { issuer: string; jwks: { keys: unknown[] }; hostUrl: string; policy: { accessTokenTtlSeconds: number } };
+    expect(reg.issuer).toBe("https://host.test/t/acme");
+    expect(reg.jwks.keys).toHaveLength(1);
+    expect(reg.hostUrl).toBe("http://localhost:8790/host/v1");
+    expect(reg.policy.accessTokenTtlSeconds).toBe(120);
+    expect(Object.keys(h.rootstock.last("/v1/host-scopes")!.body as object)).toEqual(["users.read", "org.read", "push"]);
+  });
+
+  it("refuses an existing tenant", async () => {
+    expect((await h.createTenant()).status).toBe(409);
+  });
+});
+
+describe("sessions", () => {
+  it("signs in and out", async () => {
+    const s = await h.request("/api/auth/session", { cookie: root });
+    expect(s.status).toBe(200);
+    expect(s.json.user.name).toBe("Root");
+    expect(s.json.admin).toBe(true);
+    expect(s.json.tenant).toEqual({ id: "acme", name: "Acme" });
+    expect((await h.request("/api/auth/logout", { method: "POST", cookie: root })).status).toBe(204);
+    expect((await h.request("/api/auth/session", { cookie: root })).status).toBe(401);
+  });
+
+  it("refuses wrong passwords and locks after five", async () => {
+    for (let i = 0; i < 5; i++) expect((await h.login("root", "nope")).status).toBe(401);
+    const r = await h.login("root", PASSWORD);
+    expect(r.status).toBe(429);
+    expect(r.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("refuses cross-origin writes", async () => {
+    const r = await h.request("/api/me", { method: "PATCH", body: { name: "x" }, cookie: root, origin: "https://evil.test" });
+    expect(r.status).toBe(403);
+    expect(r.json.error.code).toBe("E_CSRF");
+  });
+
+  it("makes new users change their password first", async () => {
+    const created = await h.request("/api/admin/users", { body: { login: "bob", name: "Bob", password: "temporary-pass-1" }, cookie: root });
+    expect(created.status).toBe(201);
+    expect(created.json.roles).toEqual(["member"]);
+    const bob = await h.login("bob", "temporary-pass-1");
+    expect(bob.json.mustChangePassword).toBe(true);
+    expect((await h.request("/api/me", { cookie: bob.cookie })).json.error.code).toBe("E_PASSWORD_CHANGE_REQUIRED");
+    expect((await h.request("/api/auth/password", { body: { current: "temporary-pass-1", next: "bobs-own-password" }, cookie: bob.cookie })).status).toBe(204);
+    const me = await h.request("/api/me", { cookie: bob.cookie });
+    expect(me.status).toBe(200);
+    expect(me.json.timeZone).toBe("Asia/Shanghai");
+  });
+});
+
+describe("admin", () => {
+  it("keeps an administrator", async () => {
+    const users = await h.request("/api/admin/users", { cookie: root });
+    const me = users.json.items[0];
+    const r = await h.request(`/api/admin/users/${me.id}`, { method: "PATCH", body: { roles: ["member"], revision: me.revision }, cookie: root });
+    expect(r.status).toBe(409);
+  });
+
+  it("is only for administrators", async () => {
+    await h.request("/api/admin/users", { body: { login: "eve", name: "Eve", password: "temporary-pass-1" }, cookie: root });
+    const eve = await h.login("eve", "temporary-pass-1");
+    await h.request("/api/auth/password", { body: { current: "temporary-pass-1", next: "eves-own-password" }, cookie: eve.cookie });
+    expect((await h.request("/api/admin/users", { cookie: eve.cookie })).status).toBe(403);
+  });
+
+  it("manages roles", async () => {
+    const r = await h.request("/api/admin/roles", { body: { id: "crm.user", name: { "zh-CN": "CRM 用户" }, permissions: ["app:acme.crm.web:*"] }, cookie: root });
+    expect(r.status).toBe(201);
+    expect((await h.request("/api/admin/roles", { body: { id: "bad", name: "x", permissions: ["nope"] }, cookie: root })).status).toBe(400);
+    const list = await h.request("/api/admin/roles", { cookie: root });
+    expect(list.json.items.map((x: { id: string }) => x.id)).toEqual(["admin", "member", "crm.user"]);
+    expect((await h.request("/api/admin/roles/admin", { method: "DELETE", cookie: root })).status).toBe(409);
+  });
+
+  it("writes the audit log", async () => {
+    const a = await h.request("/api/admin/audit", { cookie: root });
+    expect(a.json.items.map((x: { action: string }) => x.action)).toEqual(["session.login", "tenant.create"]);
+  });
+});
+
+describe("tokens and permissions", () => {
+  let bob: string;
+  beforeEach(async () => {
+    await h.installApp({ id: "acme.crm.web", scopes: { "deals.read": {}, "deals.write": {} }, delegate: ["app:bizsnap.platform:notify.send", "host:users.read", "app:acme.md.web:customers.read"], reasons: { "host:users.read": "Pick owners" } });
+    await h.installApp({ id: "acme.md.web", scopes: { "customers.read": {} } });
+    await h.installApp({ id: "bizsnap.platform", scopes: { "notify.send": {}, "prefs.self": {} } });
+    await h.request("/api/admin/roles", { body: { id: "crm.user", name: "CRM", permissions: ["app:acme.crm.web:*"] }, cookie: root });
+    await h.request("/api/admin/users", { body: { login: "bob", name: "Bob", password: "temporary-pass-1", roles: ["member", "crm.user"] }, cookie: root });
+    const first = await h.login("bob", "temporary-pass-1");
+    await h.request("/api/auth/password", { body: { current: "temporary-pass-1", next: "bobs-own-password" }, cookie: first.cookie });
+    bob = (await h.login("bob", "bobs-own-password")).cookie;
+  });
+
+  const assertion = () => decodeJwt((h.rootstock.last("/v1/token")!.body as { subject_token: string }).subject_token);
+
+  it("signs the user's ceiling for the target", async () => {
+    const r = await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob });
+    expect(r.status).toBe(200);
+    expect(r.json.gateway).toBe("https://rs.test/acme");
+    const a = assertion();
+    expect(a.scope).toBe("app:acme.crm.web:*");
+    expect(a.azp).toBe("acme.crm.web");
+    expect(a.via).toBe("graft");
+    expect(a.target).toBe("acme.crm.web");
+    expect(a.iss).toBe("https://host.test/t/acme");
+    expect((a.claims as { roles: string[] }).roles).toEqual(["crm.user", "member"]);
+  });
+
+  it("refuses apps the user has no function of", async () => {
+    const r = await h.request("/api/rootstock-token", { body: { target: "acme.md.web" }, cookie: bob });
+    expect(r.status).toBe(403);
+  });
+
+  it("asks, remembers and revokes", async () => {
+    const before = await h.request("/api/permissions?app=acme.crm.web", { cookie: bob });
+    expect(before.json.granted).toEqual([]);
+    expect(before.json.unavailable).toEqual(["app:acme.md.web:customers.read"]);
+    expect(before.json.requested.find((x: { permission: string }) => x.permission === "host:users.read").reason).toBe("Pick owners");
+
+    const grant = await h.request("/api/permissions/grant", { body: { app: "acme.crm.web", allow: ["app:bizsnap.platform:notify.send", "app:acme.md.web:customers.read"] }, cookie: bob });
+    expect(grant.json).toEqual({ granted: ["app:bizsnap.platform:notify.send"], denied: ["app:acme.md.web:customers.read"] });
+
+    const check = await h.request("/api/permissions/check", { body: { app: "acme.crm.web", permissions: ["app:bizsnap.platform:notify.send", "host:users.read", "app:acme.crm.web:deals.write"] }, cookie: bob });
+    expect(check.json).toEqual({ "app:bizsnap.platform:notify.send": true, "host:users.read": false, "app:acme.crm.web:deals.write": true });
+
+    await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob });
+    expect(assertion().scope).toBe("app:acme.crm.web:* app:bizsnap.platform:notify.send");
+
+    expect((await h.request("/api/permissions/acme.crm.web", { method: "DELETE", cookie: bob })).status).toBe(204);
+    const after = await h.request("/api/permissions?app=acme.crm.web", { cookie: bob });
+    expect(after.json.granted).toEqual([]);
+  });
+
+  it("applies what an administrator trusts for everyone", async () => {
+    await h.env.DB.prepare("INSERT INTO pretrusted (tenant_id, app_id, permission) VALUES ('acme', 'acme.crm.web', 'host:users.read')").run();
+    await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob });
+    expect(assertion().scope).toBe("app:acme.crm.web:* host:users.read");
+  });
+
+  it("keeps quiet after a deny", async () => {
+    await h.request("/api/permissions/grant", { body: { app: "acme.crm.web", allow: [], deny: ["host:users.read"] }, cookie: bob });
+    expect((await h.request("/api/permissions?app=acme.crm.web", { cookie: bob })).json.denied).toEqual(["host:users.read"]);
+  });
+
+  it("keeps the offline consent in step", async () => {
+    await h.installApp({ id: "acme.sync.job", scopes: { run: {} }, delegate: ["app:bizsnap.platform:notify.send"], offline: true });
+    await h.request(`/api/admin/roles/crm.user`, { method: "PATCH", body: { permissions: ["app:acme.crm.web:*", "app:acme.sync.job:*"], revision: 1 }, cookie: root });
+    await h.request("/api/permissions/grant", { body: { app: "acme.sync.job", allow: ["app:bizsnap.platform:notify.send"] }, cookie: bob });
+    const put = h.rootstock.last(/^\/v1\/users\/[^/]+\/consents\/acme.sync.job$/)!;
+    expect(put.method).toBe("PUT");
+    expect(put.body).toEqual({ scopes: [{ resource: "app:acme.sync.job", access: ["*"] }, { resource: "app:bizsnap.platform", access: ["notify.send"] }], offline: true });
+    await h.request("/api/permissions/acme.sync.job", { method: "DELETE", cookie: bob });
+    expect(h.rootstock.last(/consents\/acme.sync.job$/)!.method).toBe("DELETE");
+  });
+});

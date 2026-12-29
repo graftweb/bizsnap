@@ -70,7 +70,7 @@ interface Page<T> { items: T[]; cursor?: string }   // 分页：?limit=（默认
 // 请求
 { login: string; password: string }          // login 是用户名或邮箱，不区分大小写
 // 200
-interface Session { user: UserInfo; tenant: TenantInfo; admin: boolean; expiresAt: Timestamp }
+interface Session { user: UserInfo; tenant: TenantInfo; admin: boolean; mustChangePassword: boolean; expiresAt: Timestamp }
 ```
 
 - 成功时设置会话 Cookie。失败统一返回 `401 E_UNAUTHENTICATED`，不区分“用户不存在”和“密码错误”。
@@ -207,7 +207,7 @@ interface AppPermissions {
   granted: Permission[];        // 现在实际生效的委托权限（预先信任 ∪ 用户已同意，再 ∩ RBAC）
   preTrusted: Permission[];     // 管理员代全体用户预先信任的
   consented: { permission: Permission; at: Timestamp }[];       // 用户自己同意的
-  denied: Permission[];         // 用户选择了“拒绝且不再询问”的
+  denied: Permission[];         // 用户拒绝过、现在不应再弹窗的：选了“不再询问”，或者 10 分钟内刚拒绝过
   unavailable: Permission[];    // 申请了但用户角色不允许、或管理员没有授予，弹窗也无法给的
 }
 ```

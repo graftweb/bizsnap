@@ -1,0 +1,22 @@
+/** The bindings and variables of the host Worker. */
+export interface Env {
+  DB: D1Database;
+  /** "subdomain": the tenant is the first label of <tenant>.<BASE_DOMAIN>; "single": always DEFAULT_TENANT; "header": X-BizSnap-Tenant or DEFAULT_TENANT (development). */
+  TENANT_MODE: "subdomain" | "single" | "header";
+  BASE_DOMAIN?: string;
+  DEFAULT_TENANT?: string;
+  /** The Shell's public URL in "single" and "header" modes (the host API is <PUBLIC_URL>/host/v1). */
+  PUBLIC_URL?: string;
+  /** The Rootstock gateway. */
+  ROOTSTOCK_URL: string;
+  /** Prefix of the issuer of every tenant's user assertions: <ISSUER_BASE>/t/<tenant>. */
+  ISSUER_BASE: string;
+  /** Rootstock's operator key, to register tenants. */
+  ROOTSTOCK_OPERATOR_KEY?: string;
+  /** The key of this service's operator API. */
+  OPERATOR_KEY?: string;
+  /** Seals the tenants' signing keys. At least 32 characters. */
+  KEY_ENCRYPTION_KEY: string;
+  /** Optional: reach Rootstock through a service binding instead of the public URL (same account). */
+  ROOTSTOCK?: Fetcher;
+}

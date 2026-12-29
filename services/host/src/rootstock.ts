@@ -1,0 +1,81 @@
+/*
+ * The Rootstock side of a tenant: its signing key, the token client (user assertions → access tokens) and the
+ * admin client. Clients are kept per isolate.
+ */
+import { createAdminClient, createOperatorClient, createTokenClient, importSigningKey, RootstockApiError, type AdminClient, type SigningKey, type TokenClient } from "@graftweb/rootstock-host";
+import type { HostScopes } from "@graftweb/rootstock-protocol";
+import type { Env } from "./env.js";
+import { HttpError } from "./errors.js";
+import { unseal } from "./crypto.js";
+import type { TenantRow } from "./model.js";
+
+export const trimUrl = (u: string) => u.replace(/\/+$/, "");
+export const issuerOf = (env: Env, tenantId: string) => `${trimUrl(env.ISSUER_BASE)}/t/${tenantId}`;
+export const gatewayOf = (env: Env, tenantId: string) => `${trimUrl(env.ROOTSTOCK_URL)}/${tenantId}`;
+
+/** The scopes the host backend offers apps (PUT /v1/host-scopes). "admin" is not among them on purpose. */
+export const HOST_SCOPES: HostScopes = {
+  "users.read": { description: "Read the user directory", principals: ["user", "app"] },
+  "org.read": { description: "Read the organization units", principals: ["user", "app"] },
+  push: { description: "Push live events to users", principals: ["app"] },
+};
+
+function fetcherOf(env: Env): typeof fetch {
+  const binding = env.ROOTSTOCK;
+  return binding ? ((input: RequestInfo | URL, init?: RequestInit) => binding.fetch(input as RequestInfo, init as RequestInit)) as typeof fetch : (input, init) => fetch(input, init);
+}
+
+interface TenantClients {
+  sealed: string;
+  key: Promise<SigningKey>;
+  tokens?: TokenClient;
+  admin?: AdminClient;
+}
+
+const clients = new Map<string, TenantClients>();
+
+function entry(env: Env, t: TenantRow): TenantClients {
+  let e = clients.get(t.id);
+  if (!e || e.sealed !== t.signing_key) {
+    e = { sealed: t.signing_key, key: unseal(env.KEY_ENCRYPTION_KEY, t.id, t.signing_key).then((jwk) => importSigningKey(JSON.parse(jwk))) };
+    clients.set(t.id, e);
+  }
+  return e;
+}
+
+export async function tokenClient(env: Env, t: TenantRow): Promise<TokenClient> {
+  const e = entry(env, t);
+  e.tokens ??= createTokenClient({ url: env.ROOTSTOCK_URL, issuer: issuerOf(env, t.id), key: await e.key, fetch: fetcherOf(env) });
+  return e.tokens;
+}
+
+export async function adminClient(env: Env, t: TenantRow): Promise<AdminClient> {
+  const e = entry(env, t);
+  e.admin ??= createAdminClient({ url: env.ROOTSTOCK_URL, tenantId: t.id, key: await e.key, fetch: fetcherOf(env) });
+  return e.admin;
+}
+
+export function operatorClient(env: Env) {
+  if (!env.ROOTSTOCK_OPERATOR_KEY) throw new HttpError(500, "E_CONFIG", "ROOTSTOCK_OPERATOR_KEY is not set");
+  return createOperatorClient({ url: env.ROOTSTOCK_URL, operatorKey: env.ROOTSTOCK_OPERATOR_KEY, fetch: fetcherOf(env) });
+}
+
+/** Forget a tenant's clients (its key changed, or it was deleted). */
+export function dropClients(tenantId: string): void {
+  clients.delete(tenantId);
+}
+
+/** A Rootstock failure as 502 E_UPSTREAM, with the gateway's code. */
+export function upstream(e: unknown): HttpError {
+  if (e instanceof HttpError) return e;
+  if (e instanceof RootstockApiError) return new HttpError(502, "E_UPSTREAM", e.message, { code: e.code, status: e.httpStatus, ...(e.requestId ? { requestId: e.requestId } : {}), ...(e.detail ? { detail: e.detail } : {}) });
+  return new HttpError(502, "E_UPSTREAM", "Rootstock is unreachable: " + ((e as Error)?.message ?? String(e)));
+}
+
+export async function call<T>(p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    throw upstream(e);
+  }
+}

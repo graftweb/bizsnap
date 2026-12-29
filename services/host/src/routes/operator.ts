@@ -1,0 +1,95 @@
+import { Hono } from "hono";
+import { generateSigningKey, RootstockApiError } from "@graftweb/rootstock-host";
+import type { AppEnv } from "../context.js";
+import { hashPassword, newId, seal } from "../crypto.js";
+import { all, first, stmt } from "../db.js";
+import { HttpError, conflict, notFound, unauthenticated } from "../errors.js";
+import { jsonBody } from "../middleware.js";
+import { DEFAULT_SETTINGS, iso, tenantInfo, type TenantRow } from "../model.js";
+import { ADMIN_PERMISSION } from "../rbac.js";
+import { adminClient, call, dropClients, HOST_SCOPES, issuerOf, operatorClient } from "../rootstock.js";
+import { publicOrigin } from "../tenant.js";
+import { LOGIN, MIN_PASSWORD, object, optStr, str, TENANT_ID } from "../validate.js";
+
+function sameKey(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
+/** Built-in roles every tenant starts with. */
+const BUILTIN_ROLES = [
+  { id: "admin", name: { "zh-CN": "管理员", en: "Administrator" }, permissions: ["*"] },
+  { id: "member", name: { "zh-CN": "成员", en: "Member" }, permissions: [] as string[] },
+];
+
+export const operatorRoutes = new Hono<AppEnv>()
+  .use("*", async (c, next) => {
+    const m = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "");
+    if (!c.env.OPERATOR_KEY || !m || !sameKey(m[1]!, c.env.OPERATOR_KEY)) throw unauthenticated("the operator key is required");
+    await next();
+  })
+  .post("/tenants", async (c) => {
+    const b = object(await jsonBody(c));
+    const id = str(b, "id", { min: 1, max: 63, pattern: TENANT_ID });
+    const name = str(b, "name", { min: 1, max: 100 });
+    const a = object(b.admin);
+    const login = str(a, "login", { min: 1, max: 128, pattern: LOGIN }).toLowerCase();
+    const adminName = str(a, "name", { min: 1, max: 100 });
+    const email = optStr(a, "email", { max: 254 });
+    const password = str(a, "password", { min: MIN_PASSWORD, max: 1024 });
+    if (await first(c.env.DB, "SELECT 1 FROM tenants WHERE id = ?", id)) throw conflict("the tenant exists");
+
+    const { publicJwk, privateJwk } = await generateSigningKey("EdDSA");
+    const sealed = await seal(c.env.KEY_ENCRYPTION_KEY, id, JSON.stringify(privateJwk));
+    const now = Date.now();
+    const row: TenantRow = { id, name, logo_url: null, brand_color: null, settings: JSON.stringify(DEFAULT_SETTINGS), signing_key: sealed, catalog_revision: 0, created_at: now };
+    dropClients(id);
+    const operator = operatorClient(c.env);
+    await call(
+      operator.putTenant(id, {
+        issuer: issuerOf(c.env, id),
+        jwks: { keys: [publicJwk] },
+        hostUrl: publicOrigin(c.env, id) + "/host/v1",
+        policy: { accessTokenTtlSeconds: DEFAULT_SETTINGS.tokenTtlSeconds, allowAnonymousClients: false },
+      }),
+    );
+    try {
+      await call((await adminClient(c.env, row)).putHostScopes(HOST_SCOPES));
+      const userId = newId();
+      await c.env.DB.batch([
+        stmt(c.env.DB, "INSERT INTO tenants (id, name, settings, signing_key, created_at) VALUES (?, ?, ?, ?, ?)", id, name, row.settings, sealed, now),
+        ...BUILTIN_ROLES.map((r) => stmt(c.env.DB, "INSERT INTO roles (tenant_id, id, name, permissions, builtin) VALUES (?, ?, ?, ?, 1)", id, r.id, JSON.stringify(r.name), JSON.stringify(r.permissions))),
+        stmt(c.env.DB, "INSERT INTO users (tenant_id, id, login, name, email, must_change_password, password_hash, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)", id, userId, login, adminName, email ?? null, await hashPassword(password), now),
+        stmt(c.env.DB, "INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES (?, ?, 'admin')", id, userId),
+        stmt(c.env.DB, "INSERT INTO audit (tenant_id, at, action, actor_type, target, data) VALUES (?, ?, 'tenant.create', 'operator', ?, ?)", id, now, JSON.stringify({ type: "user", id: userId, label: adminName }), JSON.stringify({ admin: login, adminPermission: ADMIN_PERMISSION })),
+      ]);
+    } catch (e) {
+      await operator.deleteTenant(id).catch(() => {});
+      dropClients(id);
+      throw e;
+    }
+    return c.json(tenantInfo(row), 201);
+  })
+  .get("/tenants", async (c) => {
+    const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50));
+    const cursor = c.req.query("cursor") ?? "";
+    const rows = await all<TenantRow>(c.env.DB, "SELECT * FROM tenants WHERE id > ? ORDER BY id LIMIT ?", cursor, limit + 1);
+    const page = rows.slice(0, limit);
+    return c.json({ items: page.map((t) => ({ ...tenantInfo(t), createdAt: iso(t.created_at) })), ...(rows.length > limit ? { cursor: page[page.length - 1]!.id } : {}) });
+  })
+  .delete("/tenants/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!(await first(c.env.DB, "SELECT 1 FROM tenants WHERE id = ?", id))) throw notFound("no such tenant");
+    try {
+      await operatorClient(c.env).deleteTenant(id);
+    } catch (e) {
+      if (!(e instanceof RootstockApiError && e.code === "E_NOT_FOUND")) throw new HttpError(502, "E_UPSTREAM", "Rootstock did not delete the tenant: " + (e as Error).message);
+    }
+    await c.env.DB.batch(["pretrusted", "consents", "audit", "login_failures", "sessions", "user_roles", "users", "roles", "apps"].map((table) => stmt(c.env.DB, `DELETE FROM ${table} WHERE tenant_id = ?`, id)).concat(stmt(c.env.DB, "DELETE FROM tenants WHERE id = ?", id)));
+    dropClients(id);
+    return c.body(null, 204);
+  });
+
