@@ -1,0 +1,139 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@bizsnap/manifest@0/schema/bizsnap.v1.json",
+  "bizsnap": 1,
+  "id": "acme.crm",
+  "version": "0.1.0",
+  "name": {
+    "zh-CN": "客户管理",
+    "en": "CRM"
+  },
+  "description": {
+    "zh-CN": "客户与商机：列表、详情、阶段推进、仪表盘小部件",
+    "en": "Customers and deals: lists, details, stages, a dashboard widget"
+  },
+  "requires": {
+    "bizsnap": "^1.0",
+    "designTokens": "^1"
+  },
+  "apps": [
+    {
+      "id": "acme.crm.web",
+      "graft": "apps/acme.crm.web.graft",
+      "rootstock": "backends/acme.crm.web.rootstock"
+    }
+  ],
+  "routes": [
+    {
+      "path": "/crm",
+      "app": "acme.crm.web"
+    }
+  ],
+  "widgets": [
+    {
+      "id": "pipeline",
+      "app": "acme.crm.web",
+      "route": "/widgets/pipeline",
+      "title": {
+        "zh-CN": "销售漏斗",
+        "en": "Pipeline"
+      },
+      "description": {
+        "zh-CN": "各阶段的商机数量与金额",
+        "en": "Deals and amounts per stage"
+      },
+      "size": {
+        "default": [
+          4,
+          3
+        ],
+        "min": [
+          3,
+          2
+        ],
+        "max": [
+          8,
+          5
+        ]
+      },
+      "permissions": [
+        "app:acme.crm.web:crm.read"
+      ]
+    }
+  ],
+  "shortcuts": [
+    {
+      "id": "deals",
+      "title": {
+        "zh-CN": "商机",
+        "en": "Deals"
+      },
+      "path": "/crm"
+    },
+    {
+      "id": "customers",
+      "title": {
+        "zh-CN": "客户",
+        "en": "Customers"
+      },
+      "path": "/crm/customers"
+    },
+    {
+      "id": "new-deal",
+      "title": {
+        "zh-CN": "新建商机",
+        "en": "New deal"
+      },
+      "path": "/crm/deals/new",
+      "group": {
+        "zh-CN": "快速操作",
+        "en": "Quick actions"
+      }
+    }
+  ],
+  "delegated": {
+    "app:bizsnap.platform:notify.send": {
+      "reason": {
+        "zh-CN": "商机分配或阶段变化时通知负责人",
+        "en": "Tell a deal's owner when it is given to them or moves"
+      }
+    },
+    "app:bizsnap.platform:audit.write": {
+      "reason": {
+        "zh-CN": "记录客户与商机的变更",
+        "en": "Record changes to customers and deals"
+      }
+    },
+    "host:users.read": {
+      "reason": {
+        "zh-CN": "选择商机负责人",
+        "en": "Pick a deal's owner"
+      }
+    }
+  },
+  "exports": {
+    "scopes": [
+      "app:acme.crm.web:crm.read"
+    ]
+  },
+  "roles": {
+    "crm.user": {
+      "name": {
+        "zh-CN": "CRM 用户",
+        "en": "CRM user"
+      },
+      "permissions": [
+        "app:acme.crm.web:crm.read",
+        "app:acme.crm.web:crm.write"
+      ]
+    },
+    "crm.viewer": {
+      "name": {
+        "zh-CN": "CRM 只读",
+        "en": "CRM viewer"
+      },
+      "permissions": [
+        "app:acme.crm.web:crm.read"
+      ]
+    }
+  }
+}
