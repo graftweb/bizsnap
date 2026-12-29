@@ -24,7 +24,8 @@ import { AppStatusStore, ShellContext, type ShellContextValue } from "./context"
 import { DialogQueue } from "./dialogs";
 import { HostDialogs } from "./HostDialogs";
 import { Splash } from "./Splash";
-import { applyTheme, resolveTheme, systemDark } from "./theme";
+import { resolveMode, systemPrefersDark } from "@bizsnap/ui";
+import { applyShellTheme } from "./theme";
 
 /** Signs the user in, then runs the Shell for that session. */
 export function Boot({ api }: { api: ShellApi }) {
@@ -42,7 +43,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [host, setHost] = useState<GraftHost | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
-  const [dark, setDark] = useState(systemDark);
+  const [dark, setDark] = useState(systemPrefersDark);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [title, setTitle] = useState("");
   const index = useMemo(() => (catalog ? indexCatalog(catalog) : EMPTY_INDEX), [catalog]);
@@ -52,7 +53,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
   const locale = uiLocale(prefs?.locale ?? session.user.locale ?? navigator.language);
   const t = useMemo(() => translator(locale), [locale]);
   const themePref = prefs?.theme ?? DEFAULT_PREFS.theme;
-  const theme = resolveTheme(themePref, dark);
+  const theme = resolveMode(themePref, dark);
   const text = useCallback((v: Localized | undefined) => localize(v, locale), [locale]);
 
   const [dialogs] = useState(() => new DialogQueue());
@@ -161,7 +162,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
 
   // Theme: the Shell page and every app.
   useEffect(() => {
-    applyTheme(themePref, theme);
+    applyShellTheme(themePref, { mode: theme });
     host?.setContext({ theme: { mode: theme } });
   }, [host, themePref, theme]);
   useEffect(() => {
