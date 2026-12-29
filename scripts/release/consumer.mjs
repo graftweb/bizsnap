@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Makes an app from a release's tarballs, outside the repository, as a developer would once they are on npm:
-// bizsnap new fullstack, npm install, build, test and pack. The @bizsnap/* packages come from the tarballs (an app's
-// direct dependencies on them, which also satisfy theirs on each other), everything else from the registry.
+// bizsnap new fullstack, npm install, build, test and pack. Every @bizsnap/* package comes from the tarballs (npm
+// overrides), everything else from the registry.
 // Usage: node scripts/release/consumer.mjs <version> <dir with the tarballs>
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
