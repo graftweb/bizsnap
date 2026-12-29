@@ -63,6 +63,8 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     const adminName = str(a, "name", { min: 1, max: 100 });
     const email = optStr(a, "email", { max: 254 });
     const password = str(a, "password", { min: MIN_PASSWORD, max: 1024 });
+    if (a.mustChangePassword !== undefined && typeof a.mustChangePassword !== "boolean") throw new HttpError(400, "E_INVALID", "admin.mustChangePassword must be a boolean");
+    const mustChange = a.mustChangePassword === true ? 1 : 0;
     if (await first(c.env.DB, "SELECT 1 FROM tenants WHERE id = ?", id)) throw conflict("the tenant exists");
 
     const { publicJwk, privateJwk } = await generateSigningKey("EdDSA");
@@ -85,7 +87,7 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
       await c.env.DB.batch([
         stmt(c.env.DB, "INSERT INTO tenants (id, name, settings, signing_key, created_at) VALUES (?, ?, ?, ?, ?)", id, name, row.settings, sealed, now),
         ...BUILTIN_ROLES.map((r) => stmt(c.env.DB, "INSERT INTO roles (tenant_id, id, name, permissions, builtin) VALUES (?, ?, ?, ?, 1)", id, r.id, JSON.stringify(r.name), JSON.stringify(r.permissions))),
-        stmt(c.env.DB, "INSERT INTO users (tenant_id, id, login, name, email, must_change_password, password_hash, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)", id, userId, login, adminName, email ?? null, await hashPassword(password), now),
+        stmt(c.env.DB, "INSERT INTO users (tenant_id, id, login, name, email, must_change_password, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, userId, login, adminName, email ?? null, mustChange, await hashPassword(password), now),
         stmt(c.env.DB, "INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES (?, ?, 'admin')", id, userId),
         stmt(c.env.DB, "INSERT INTO audit (tenant_id, at, action, actor_type, target, data) VALUES (?, ?, 'tenant.create', 'operator', ?, ?)", id, now, JSON.stringify({ type: "user", id: userId, label: adminName }), JSON.stringify({ admin: login, adminPermission: ADMIN_PERMISSION })),
       ]);
