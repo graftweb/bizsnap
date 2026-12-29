@@ -19,8 +19,8 @@ export interface BizSnapProviderProps {
 }
 
 /**
- * Applies the Shell's theme (Graft's context.theme) to the app's document and keeps it in step, and passes the
- * Shell's shortcuts on. Put it inside GraftProvider, around the app.
+ * Applies the Shell's theme (Graft's context.theme) to the app's document and keeps it in step, passes the
+ * document title and the Shell's shortcuts on. Put it inside GraftProvider, around the app.
  */
 export function BizSnapProvider({ children, shortcuts = true }: BizSnapProviderProps) {
   const app = useGraft();
@@ -28,6 +28,20 @@ export function BizSnapProvider({ children, shortcuts = true }: BizSnapProviderP
   useLayoutEffect(() => {
     setMode(applyTheme(app.context.theme as Theme | undefined));
     return app.onContext((c) => setMode(applyTheme(c.theme as Theme | undefined)));
+  }, [app]);
+
+  // The Shell shows the app's title (browser tab, phone title bar), but Graft's route binding mirrors only
+  // app.setTitle: pass document.title on, so that PageHeader's documentTitle reaches the Shell.
+  useEffect(() => {
+    let last = "";
+    const send = () => {
+      const title = document.title;
+      if (title && title !== last) app.setTitle((last = title));
+    };
+    send();
+    const observer = new MutationObserver(send);
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
   }, [app]);
 
   useEffect(() => {
