@@ -18,7 +18,7 @@ npx bizsnap new app-routed examples/my-orders --id acme.orders # copy one and re
 
 `bizsnap new` copies the template without its build output and replaces the example ids everywhere: the package id (`example.orders` → `acme.orders`) and with it every app id (`example.orders.web` → `acme.orders.web`, in `bizsnap.json`, `public/graft.json`, `vite.config.ts`, `rootstock.json` …), the Shell path (`--route`, default `/` and the id's last part), the npm name (the directory's) and the display name (`--name`). The `@bizsnap/*` dependencies get the CLI's version.
 
-Until the `@bizsnap/*` packages are on npm, create the app in the repository's `examples/` (an npm workspace) and run `npm install` at the repository's root, which links it; elsewhere its `npm install` cannot find them.
+Use npm 11 or later (Node 24 ships it; with Node 22, `npx -y npm@11 install`): npm 10 cannot resolve the peer dependencies of vitest 4 in an app of its own. Until the `@bizsnap/*` packages are on npm, create the app in the repository's `examples/` (an npm workspace) and run `npm install` at the repository's root, which links it; elsewhere its `npm install` cannot find them.
 
 ```sh
 npm install      # at the repository's root

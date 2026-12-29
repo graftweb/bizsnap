@@ -20,7 +20,7 @@
 
 ## 0. 快速开始
 
-`@bizsnap/*` 包尚未发布到 npm，目前在 BizSnap 仓库内开发 App：放在 `examples/` 下（它是仓库的 npm workspace），依赖由仓库根目录的 `npm install` 链接。在其他目录 `bizsnap new` 会给出提示，那里的 `npm install` 找不到这些包。
+`@bizsnap/*` 包尚未发布到 npm，目前在 BizSnap 仓库内开发 App：放在 `examples/` 下（它是仓库的 npm workspace），依赖由仓库根目录的 `npm install` 链接。在其他目录 `bizsnap new` 会给出提示，那里的 `npm install` 找不到这些包。需要 npm 11 或更高版本（Node 24 自带；Node 22 下用 `npx -y npm@11 install`）。
 
 ```sh
 git clone https://github.com/graftweb/bizsnap && cd bizsnap
