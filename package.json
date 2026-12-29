@@ -15,7 +15,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck --workspaces --if-present",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p examples/test && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@bizsnap/manifest@0/schema/bizsnap.v1.json",
+  "bizsnap": 1,
+  "id": "acme.sales-report",
+  "version": "0.1.0",
+  "name": {
+    "zh-CN": "销售报表",
+    "en": "Sales report"
+  },
+  "description": {
+    "zh-CN": "基于客户管理的赢单、输单与赢率",
+    "en": "Won and lost deals and the win rate, from the CRM"
+  },
+  "requires": {
+    "bizsnap": "^1.0",
+    "designTokens": "^1",
+    "packages": {
+      "acme.crm": "^0.1.0"
+    }
+  },
+  "apps": [
+    {
+      "id": "acme.sales-report.web",
+      "graft": "apps/acme.sales-report.web.graft",
+      "rootstock": "backends/acme.sales-report.web.rootstock"
+    }
+  ],
+  "routes": [
+    {
+      "path": "/sales-report",
+      "app": "acme.sales-report.web"
+    }
+  ],
+  "widgets": [
+    {
+      "id": "win-rate",
+      "app": "acme.sales-report.web",
+      "route": "/widgets/win-rate",
+      "title": {
+        "zh-CN": "赢率",
+        "en": "Win rate"
+      },
+      "size": {
+        "default": [
+          3,
+          2
+        ],
+        "min": [
+          2,
+          2
+        ],
+        "max": [
+          6,
+          3
+        ]
+      },
+      "permissions": [
+        "app:acme.sales-report.web:report.read"
+      ]
+    }
+  ],
+  "shortcuts": [
+    {
+      "id": "report",
+      "title": {
+        "zh-CN": "销售报表",
+        "en": "Sales report"
+      },
+      "path": "/sales-report"
+    }
+  ],
+  "delegated": {
+    "app:acme.crm.web:crm.read": {
+      "reason": {
+        "zh-CN": "读取客户管理中的商机以计算报表",
+        "en": "Read the CRM's deals to compute the report"
+      }
+    }
+  },
+  "roles": {
+    "sales-report.viewer": {
+      "name": {
+        "zh-CN": "销售报表查看",
+        "en": "Sales report viewer"
+      },
+      "permissions": [
+        "app:acme.sales-report.web:report.read"
+      ]
+    }
+  }
+}

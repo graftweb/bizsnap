@@ -1,0 +1,60 @@
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { createTestEnv, type TestEnv } from "@graftweb/rootstock/testing";
+import { PERMISSION_REQUIRED } from "@bizsnap/server-sdk";
+import type { Env } from "../rootstock-env";
+import worker from "../src/worker";
+
+// The CRM's backend behind the gateway, as a stand-in: crmAnswer replaces its answer when set.
+let crmAnswer: Response | undefined;
+let t: TestEnv<Env>;
+
+const deal = (stage: string, amount: number, customer: [number, string], owner: [string, string]) => ({ stage, amount, customer_id: customer[0], customer: customer[1], owner_id: owner[0], owner_name: owner[1] });
+const acme: [number, string] = [1, "Acme"];
+const bolt: [number, string] = [2, "Bolt"];
+const ann: [string, string] = ["ann", "Ann"];
+const ben: [string, string] = ["ben", "Ben"];
+
+beforeEach(async () => {
+  crmAnswer = undefined;
+  t = await createTestEnv<Env>({
+    dir: fileURLToPath(new URL("..", import.meta.url)),
+    apps: {
+      "acme.crm.web": (request) => {
+        if (crmAnswer) return crmAnswer;
+        expect(new URL(request.url).pathname).toBe("/deals");
+        return Response.json({ deals: [deal("won", 100, acme, ann), deal("won", 50, bolt, ben), deal("lost", 10, acme, ann), deal("lead", 7, bolt, ann)] });
+      },
+    },
+  });
+});
+afterEach(() => t.close());
+
+const summary = () => t.fetch(worker, "/summary", { principal: { userId: "ann" } });
+
+it("sums the CRM's deals", async () => {
+  const r = await (await summary()).json();
+  expect(r.total).toEqual({ won: 2, lost: 1, open: 1, wonAmount: 150, winRate: 2 / 3 });
+  expect(r.byCustomer.map((c: any) => [c.name, c.won, c.lost, c.open, c.wonAmount])).toEqual([["Acme", 1, 1, 0, 100], ["Bolt", 1, 0, 1, 50]]);
+  expect(r.byOwner.map((o: any) => o.key)).toEqual(["ann", "ben"]);
+});
+
+it("asks for the CRM's exported scope when the user has not allowed it", async () => {
+  // The gateway: nothing of the CRM's scopes is left for this user and app; it names them locally.
+  crmAnswer = Response.json({ error: { code: "E_FORBIDDEN", message: "needs crm.read", detail: { missing: ["crm.read"] } } }, { status: 403 });
+  const res = await summary();
+  expect(res.status).toBe(403);
+  expect(await res.json()).toMatchObject({ error: { code: PERMISSION_REQUIRED, permissions: ["app:acme.crm.web:crm.read"] } });
+});
+
+it("does not ask for a scope the app was not granted", async () => {
+  // A scope the CRM does not export never enters this app's grant: no dialog can give it.
+  crmAnswer = Response.json({ error: { code: "E_SCOPE_NOT_GRANTED", message: "not granted", detail: { notGranted: ["crm.write"] } } }, { status: 403 });
+  const res = await summary();
+  expect(res.status).toBe(502);
+  expect(await res.json()).toMatchObject({ error: { code: "CRM_UNAVAILABLE" } });
+});
+
+it("needs its own scope", async () => {
+  expect((await t.fetch(worker, "/summary", { principal: { userId: "ann", scopes: [] } })).status).toBe(403);
+});

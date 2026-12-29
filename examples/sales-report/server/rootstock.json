@@ -1,0 +1,22 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@graftweb/rootstock-protocol@0/schema/rootstock.v1.json",
+  "rootstock": 1,
+  "id": "acme.sales-report.web",
+  "version": "0.1.0",
+  "compatibilityDate": "2026-12-01",
+  "auth": {
+    "scopes": {
+      "report.read": {
+        "description": "See the sales report",
+        "principals": [
+          "user"
+        ]
+      }
+    },
+    "requests": {
+      "delegate": [
+        "app:acme.crm.web:crm.read"
+      ]
+    }
+  }
+}
