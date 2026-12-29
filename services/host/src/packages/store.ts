@@ -2,15 +2,12 @@
  * Package rows and files: uploading a .bizsnap (checked, stored in R2 with its front ends and static files taken
  * out), and reading back a version with its check result.
  */
-import { checkPackage as checkGraft } from "@graftweb/pack";
-import { checkPackage, sha256Digest, unpack, UnpackError, UNPACK_LIMITS, type BizSnapManifest, type CheckedApp, type CheckResult, type PackageFiles } from "@bizsnap/manifest";
+import { checkPackage, sha256Digest, unpack, UnpackError, type BizSnapManifest, type CheckedApp, type CheckResult, type PackageFiles } from "@bizsnap/manifest";
 import type { Env } from "../env.js";
 import { all, first, json, run, stmt } from "../db.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import type { InstalledPackage } from "./plan.js";
 import { fileKey, graftKey, isPublicFile, packageKey, readBytes } from "./files.js";
-
-export const MAX_PACKAGE_BYTES = 50 * 1024 * 1024;
 
 export interface VersionRow {
   tenant_id: string;
@@ -69,13 +66,10 @@ export async function storePackage(env: Env, tenantId: string, zip: Uint8Array, 
   for (const a of check.apps) {
     const decl = m.apps.find((x) => x.id === a.id)!;
     const entry: VersionApps[string] = {};
-    if (decl.graft) {
-      // A front end may not unpack to more than the whole package may.
-      const g = await checkGraft(files.get(decl.graft)!, { limits: { maxFiles: UNPACK_LIMITS.maxEntries, maxTotalSize: UNPACK_LIMITS.maxBytes, maxFileSize: UNPACK_LIMITS.maxBytes } });
-      if (!g.ok) throw new HttpError(422, "E_PACKAGE_INVALID", `${decl.graft} is not a valid Graft package`, { issues: g.issues.map((i) => ({ ...i, path: `${decl.graft}:${i.path}` })) });
-      const key = graftKey(tenantId, a.id, g.index.version, g.index.contentHash);
+    if (decl.graft && a.graft) {
+      const key = graftKey(tenantId, a.id, a.graft.version, a.graft.contentHash);
       await env.PACKAGES.put(key, files.get(decl.graft)!, { httpMetadata: { contentType: "application/vnd.graft.package+zip" } });
-      entry.graft = { version: g.index.version, contentHash: g.index.contentHash, key };
+      entry.graft = { version: a.graft.version, contentHash: a.graft.contentHash, key };
     }
     if (a.rootstock) entry.rootstock = { version: String(a.rootstock.manifest.version ?? "") };
     apps[a.id] = entry;

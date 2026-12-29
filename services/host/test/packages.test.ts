@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { strToU8, zipSync } from "fflate";
+import { checkPackage, pack, unpack } from "@bizsnap/manifest";
 import { bizsnapPackage, crm } from "./fixtures.js";
 import { createHarness } from "./harness.js";
 
@@ -66,6 +68,17 @@ describe("upload and plan", () => {
     const outside = await upload(zipSync({ "bizsnap.json": strToU8("{}"), "assets/../../x": strToU8("x") }));
     expect(outside.status).toBe(422);
     expect(outside.json.error.message).toMatch(/plain relative path/);
+  });
+
+  it("refuses a front end that Graft refuses, with the issues bizsnap check reports", async () => {
+    const files = unpack(crm());
+    files.set("apps/acme.crm.web.graft", zipSync({ "graft.json": strToU8(JSON.stringify({ graft: 1, id: "acme.crm.web", version: "1.0.0", routing: { bindable: true } })), "__graft/x.js": strToU8("") }));
+    const zip = pack(files);
+    const local = await checkPackage(zip);
+    expect(local.ok).toBe(false);
+    const r = await upload(zip);
+    expect(r.status).toBe(422);
+    expect(r.json.error.detail.issues).toEqual(local.issues);
   });
 
   it("refuses broken packages", async () => {
