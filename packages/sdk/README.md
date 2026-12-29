@@ -17,7 +17,7 @@ await app.remote("host", Ui).toast({ title: "Saved", level: "success" });
 | Contract | Methods and events |
 |---|---|
 | `User` (`bizsnap.user`) | `me()` |
-| `Nav` (`bizsnap.nav`) | `open(target, options?)`, `hrefFor(target)` |
+| `Nav` (`bizsnap.nav`) | `open(target, options?)` (`{ replace, newTab, panel }`), `hrefFor(target)`, `closePanel()` |
 | `Ui` (`bizsnap.ui`) | `toast(options)`, `confirm(options)`, `shortcut(key)` |
 | `Perm` (`bizsnap.perm`) | `check(permissions)`, `request(permissions, { reason })`; event `changed` |
 | `Notify` (`bizsnap.notify`) | event `received` |

@@ -98,12 +98,15 @@ export interface Prefs {
   pinned: string[];
   sidebarCollapsed?: boolean;
   dashboard?: DashboardItem[];
+  density?: "comfortable" | "compact";
+  /** The text size, 0.9–1.1 of the default. */
+  fontScale?: number;
 }
 
 export const DEFAULT_PREFS: Prefs = { theme: "system", pinned: [] };
 
 /** How preferences are stored: one value per key. */
-export type PrefKey = "theme" | "locale" | "sidebar" | "dashboard";
+export type PrefKey = "theme" | "locale" | "sidebar" | "dashboard" | "appearance";
 
 /** An audit entry an app reported through bizsnap.audit.log, with what the Shell knows of its source. */
 export interface ShellAuditEntry {
@@ -147,6 +150,8 @@ export interface ShellApi {
   login(login: string, password: string): Promise<Session>;
   logout(): Promise<void>;
   changePassword(current: string, next: string): Promise<void>;
+  /** PATCH /api/me: the user's own profile. */
+  updateMe(patch: { name?: string; locale?: string; timeZone?: string }): Promise<UserInfo>;
   catalog(): Promise<Catalog>;
   prefs(): Promise<Prefs>;
   savePrefs(prefs: Prefs): Promise<Prefs>;

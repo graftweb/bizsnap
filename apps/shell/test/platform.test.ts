@@ -40,7 +40,8 @@ describe("prefsFrom", () => {
       sidebarCollapsed: true,
       dashboard: [],
     });
-    expect(prefsFrom({ theme: "neon", sidebar: "x" })).toEqual(DEFAULT_PREFS);
+    expect(prefsFrom({ theme: "neon", sidebar: "x", appearance: { density: "huge", fontScale: 3 } })).toEqual(DEFAULT_PREFS);
+    expect(prefsFrom({ appearance: { density: "compact", fontScale: 1.1 } })).toMatchObject({ density: "compact", fontScale: 1.1 });
   });
 });
 
@@ -57,7 +58,7 @@ describe("PlatformPrefs", () => {
     const prefs = new PlatformPrefs(backend);
     const p = await prefs.load();
     await prefs.save({ ...p, pinned: ["a/b"] });
-    expect(puts.map((x) => x.key).sort()).toEqual(["dashboard", "locale", "sidebar"]);
+    expect(puts.map((x) => x.key)).toEqual(["sidebar"]);
     expect(puts.find((x) => x.key === "sidebar")!.body).toEqual({ value: { pinned: ["a/b"] }, revision: 1 });
     puts.length = 0;
     await prefs.save({ ...p, pinned: ["a/b"] });

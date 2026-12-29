@@ -45,6 +45,18 @@ In the browser console, `__bizsnapMock.push({ type, data })` simulates an event 
 - Pinned shortcuts in the sidebar can be dragged to another place, moved with Alt+Shift+Up/Down, and unpinned.
 - At most 8 app documents run at once (3 on phones); the least recently used ones hibernate.
 
+## Side panel, settings and theme
+
+- `bizsnap.nav.open(target, { panel: true })` opens an app route in the side panel, over the right of the main area
+  (the whole screen on phones); `bizsnap.nav.closePanel()` or the panel's close button closes it. The panel is in the
+  URL (`?panel=<appId>&panel.route=<route>`, the route bound with Graft's `{ param }`), so it survives a reload and
+  Back closes it. Path bindings treat `panel` and `panel.*` as the Shell's parameters.
+- Settings: the profile (`PATCH /api/me`: name, time zone, language), appearance (theme, language, density, text
+  size, kept in the `appearance` preference), password, and the permissions the user allowed apps.
+- The theme the Shell applies to itself and sends to every app (Graft's `context.theme`) is the mode plus the
+  overridable tokens of `@bizsnap/ui`: the tenant's `brandColor` as `--primary`/`--ring` with readable text on it,
+  and the user's density and text size. In the mock, `localStorage["bizsnap.mock.brandColor"]` tries a colour.
+
 | Variable | Effect |
 |---|---|
 | `VITE_BIZSNAP_API` | `mock` (default in development) or `http` (default in builds): the host backend at `/api` |

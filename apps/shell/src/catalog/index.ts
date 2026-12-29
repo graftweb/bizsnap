@@ -92,6 +92,16 @@ export function shellPathFor(index: CatalogIndex, appId: string, route = "/"): s
   return undefined;
 }
 
+/** The app and its route for a Shell path below a package route (what shellPathFor reverses). */
+export function appRouteFor(index: CatalogIndex, path: string): { app: string; route: string } | undefined {
+  const url = new URL(path, "https://shell.invalid");
+  const r = matchRoute(index, url.pathname);
+  if (!r) return undefined;
+  const scope = r.scope && r.scope !== "/" ? r.scope.replace(/\/+$/, "") : "";
+  const rest = url.pathname.slice(r.path.length);
+  return { app: r.app, route: (rest ? scope + rest : scope || "/") + url.search + url.hash };
+}
+
 /** Whether a granted list of permissions (wildcards allowed) covers every wanted one. */
 export function hasAll(granted: readonly string[], wanted: readonly string[] | undefined, covers: (g: string, w: string) => boolean): boolean {
   return (wanted ?? []).every((w) => granted.some((g) => covers(g, w)));

@@ -21,8 +21,9 @@ interface PrefValues {
   locale: string | null;
   sidebar: { pinned: string[]; collapsed?: boolean };
   dashboard: { items: DashboardItem[] };
+  appearance: { density?: "comfortable" | "compact"; fontScale?: number };
 }
-const KEYS: PrefKey[] = ["theme", "locale", "sidebar", "dashboard"];
+const KEYS: PrefKey[] = ["theme", "locale", "sidebar", "dashboard", "appearance"];
 
 export class PlatformError extends Error {
   constructor(
@@ -48,6 +49,7 @@ function toValues(p: Prefs): PrefValues {
     locale: p.locale ?? null,
     sidebar: { pinned: p.pinned, ...(p.sidebarCollapsed !== undefined ? { collapsed: p.sidebarCollapsed } : {}) },
     dashboard: { items: p.dashboard ?? [] },
+    appearance: { ...(p.density ? { density: p.density } : {}), ...(p.fontScale !== undefined ? { fontScale: p.fontScale } : {}) },
   };
 }
 
@@ -64,6 +66,11 @@ export function prefsFrom(values: Partial<Record<string, unknown>>): Prefs {
   }
   const dashboard = values.dashboard as Partial<PrefValues["dashboard"]> | undefined;
   if (dashboard && typeof dashboard === "object" && Array.isArray(dashboard.items)) out.dashboard = dashboard.items as DashboardItem[];
+  const appearance = values.appearance as Partial<PrefValues["appearance"]> | undefined;
+  if (appearance && typeof appearance === "object") {
+    if (appearance.density === "comfortable" || appearance.density === "compact") out.density = appearance.density;
+    if (typeof appearance.fontScale === "number" && appearance.fontScale >= 0.85 && appearance.fontScale <= 1.25) out.fontScale = appearance.fontScale;
+  }
   return out;
 }
 
@@ -98,6 +105,10 @@ export class PlatformPrefs {
         this.#saved.set(key, JSON.stringify(toValues(prefsFrom({ [key]: item.value }))[key]));
       }
     }
+    // Keys with no value anywhere are remembered as their defaults: written once the user changes them, so that
+    // defaults published later still reach the user until then.
+    const defaults = toValues(prefsFrom({}));
+    for (const key of KEYS) if (!(key in values)) this.#saved.set(key, JSON.stringify(defaults[key]));
     return prefsFrom(values);
   }
 

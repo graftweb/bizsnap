@@ -1,4 +1,4 @@
-import type { PermissionResult } from "@bizsnap/sdk";
+import type { PermissionResult, UserInfo } from "@bizsnap/sdk";
 import { shellBackend, TokenCache, type Backend } from "../graft/backend";
 import { eventStream } from "./events";
 import { PLATFORM_APP, PlatformInbox, PlatformPrefs, sendAudit } from "./platform";
@@ -65,6 +65,7 @@ export function httpApi(base = "/api"): ShellApi {
       return req<void>("POST", "/auth/logout", {});
     },
     changePassword: (current, next) => req<void>("POST", "/auth/password", { current, next }),
+    updateMe: (patch) => req<UserInfo>("PATCH", "/me", patch),
     catalog: () => req<Catalog>("GET", "/catalog"),
     prefs: async () => {
       try {

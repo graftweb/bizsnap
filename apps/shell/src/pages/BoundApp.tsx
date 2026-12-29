@@ -5,6 +5,7 @@ import { AlertTriangleIcon } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { matchRoute, type IndexedRoute } from "../catalog";
+import { PANEL_HOST_PARAMS } from "../layout/panel";
 import { useAppStatus, useShell } from "../shell/context";
 import { NotFound } from "./NotFound";
 
@@ -56,7 +57,8 @@ function MountedApp({ route }: { route: IndexedRoute }) {
           adapter,
           title: route.title !== false,
           ...(route.scope ? { scope: route.scope } : {}),
-          ...(route.hostParams ? { hostParams: route.hostParams } : {}),
+          // The side panel's parameter is the Shell's.
+          hostParams: [...(route.hostParams ?? []), ...PANEL_HOST_PARAMS],
         }}
         autoRestart={1}
         fallback={<AppSkeleton label={t("app.loading")} />}
@@ -87,7 +89,7 @@ export function AppSkeleton({ label }: { label: string }) {
   );
 }
 
-function AppFailed({
+export function AppFailed({
   message,
   retry,
 }: {

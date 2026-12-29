@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { indexCatalog, isReserved, matchRoute, shellPathFor } from "../src/catalog";
+import { appRouteFor, indexCatalog, isReserved, matchRoute, shellPathFor } from "../src/catalog";
 import { catalog, pkg } from "./fixtures";
 
 describe("indexCatalog", () => {
@@ -65,6 +65,13 @@ describe("shellPathFor", () => {
     expect(shellPathFor(index, "a.sales.web", "/deals/7?tab=log")).toBe("/sales/deals/7?tab=log");
     expect(shellPathFor(index, "a.sales.web", "/reports/q1")).toBe("/reports/q1");
     expect(shellPathFor(index, "a.sales.web", "/reports")).toBe("/reports");
+  });
+
+  it("maps a Shell path back to the app route", () => {
+    for (const route of ["/", "/deals/7?tab=log", "/reports/q1", "/reports"]) {
+      expect(appRouteFor(index, shellPathFor(index, "a.sales.web", route)!)).toEqual({ app: "a.sales.web", route });
+    }
+    expect(appRouteFor(index, "/elsewhere")).toBeUndefined();
   });
 
   it("refuses what is not an app route", () => {

@@ -15,7 +15,9 @@ interface MockAccount {
   user: UserInfo;
 }
 
-const TENANT = { id: "dev", name: "BizSnap Dev" };
+/** The tenant; localStorage "bizsnap.mock.brandColor" tries a brand colour. */
+const TENANT = { id: "dev", name: "BizSnap Dev", ...(localStorage.getItem("bizsnap.mock.brandColor") ? { brandColor: localStorage.getItem("bizsnap.mock.brandColor")! } : {}) };
+const PROFILE_KEY = "bizsnap.mock.profile.";
 const ACCOUNTS: Record<string, MockAccount> = {
   admin: {
     password: "admin",
@@ -80,8 +82,9 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
     if (!acc) throw new ApiError(401, "E_UNAUTHENTICATED", "not signed in");
     return acc;
   };
+  const profile = (acc: MockAccount): UserInfo => ({ ...acc.user, ...(JSON.parse(localStorage.getItem(PROFILE_KEY + acc.user.id) ?? "{}") as Partial<UserInfo>) });
   const session = (acc: MockAccount): Session => ({
-    user: acc.user,
+    user: profile(acc),
     tenant: TENANT,
     admin: acc.admin,
     mustChangePassword: acc.mustChangePassword === true && !sessionStorage.getItem(PASSWORD_KEY + acc.user.id),
@@ -144,6 +147,13 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
       const i = inbox.findIndex((n) => n.id === id);
       if (i >= 0) inbox.splice(i, 1);
       saveInbox();
+    },
+    async updateMe(patch) {
+      const acc = current();
+      if (patch.name !== undefined && !patch.name.trim()) throw new ApiError(400, "E_INVALID", "name must not be empty");
+      const saved = JSON.parse(localStorage.getItem(PROFILE_KEY + acc.user.id) ?? "{}") as Partial<UserInfo>;
+      localStorage.setItem(PROFILE_KEY + acc.user.id, JSON.stringify({ ...saved, ...patch }));
+      return profile(acc);
     },
     events(on) {
       listeners.add(on);

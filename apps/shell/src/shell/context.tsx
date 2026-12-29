@@ -57,6 +57,8 @@ export interface ShellContextValue {
   notifications: NotificationStore;
   /** The display name of an app: its package's name. */
   appName(appId: string): string;
+  /** Saves the user's profile (PATCH /api/me) and updates the session with it. */
+  updateUser(patch: { name?: string; locale?: string; timeZone?: string }): Promise<void>;
   logout(): Promise<void>;
   /** Opens the mobile drawer, or the command palette later. */
   ui: { drawerOpen: boolean; setDrawerOpen(open: boolean): void; title: string; setTitle(title: string): void };
