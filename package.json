@@ -14,7 +14,7 @@
     "node": ">=22.22.0"
   },
   "scripts": {
-    "build": "npm run build -w @bizsnap/manifest && npm run build --workspaces --if-present",
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest"

@@ -14,7 +14,8 @@ Status: in development. Design: [docs/design](docs/design/README.md).
 | `apps/shell` | the Shell: the Graft host page |
 | `services/host` | the host backend: accounts, sessions, roles, tokens, the package catalog and the installer (Cloudflare Workers) |
 | `platform/` | `bizsnap.platform`: notifications, business audit and preferences, as a Rootstock app |
-| `templates/` | Mini App templates |
+| [`packages/dev`](packages/dev) | `@bizsnap/dev`: stand-ins for the Shell in Graft's simulated host, for developing Mini Apps |
+| [`templates/`](templates) | Mini App templates |
 | `examples/` | example packages |
 
 ## Development

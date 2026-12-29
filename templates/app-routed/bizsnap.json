@@ -1,0 +1,51 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@bizsnap/manifest@0/schema/bizsnap.v1.json",
+  "bizsnap": 1,
+  "id": "example.orders",
+  "version": "0.1.0",
+  "name": {
+    "zh-CN": "订单",
+    "en": "Orders"
+  },
+  "description": {
+    "zh-CN": "订单示例：列表、详情与表单",
+    "en": "An example: list, detail and form"
+  },
+  "requires": {
+    "designTokens": "^1"
+  },
+  "apps": [
+    {
+      "id": "example.orders.web",
+      "graft": "apps/example.orders.web.graft"
+    }
+  ],
+  "routes": [
+    {
+      "path": "/orders",
+      "app": "example.orders.web"
+    }
+  ],
+  "shortcuts": [
+    {
+      "id": "orders",
+      "title": {
+        "zh-CN": "订单",
+        "en": "Orders"
+      },
+      "path": "/orders"
+    },
+    {
+      "id": "new-order",
+      "title": {
+        "zh-CN": "新建订单",
+        "en": "New order"
+      },
+      "path": "/orders/new",
+      "group": {
+        "zh-CN": "快速操作",
+        "en": "Quick actions"
+      }
+    }
+  ]
+}

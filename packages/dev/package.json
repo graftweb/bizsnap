@@ -1,0 +1,35 @@
+{
+  "name": "@bizsnap/dev",
+  "version": "0.0.0",
+  "description": "Stand-ins for the BizSnap Shell in Graft's simulated host, for developing Mini Apps",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/graftweb/bizsnap.git",
+    "directory": "packages/dev"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@bizsnap/sdk": "0.0.0",
+    "@bizsnap/ui": "0.0.0"
+  },
+  "devDependencies": {
+    "@bizsnap/manifest": "0.0.0",
+    "@graftweb/protocol": "^0.4.0"
+  }
+}

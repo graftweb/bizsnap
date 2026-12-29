@@ -1,0 +1,26 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@graftweb/protocol@0/schema/graft.v1.json",
+  "graft": 1,
+  "id": "example.orders.web",
+  "name": "Orders",
+  "version": "0.1.0",
+  "entry": "/index.html",
+  "routes": {
+    "mode": "spa",
+    "fallback": "/index.html",
+    "exclude": [
+      "/assets/**"
+    ]
+  },
+  "routing": {
+    "bindable": true
+  },
+  "uses": {
+    "methods": [
+      "bizsnap.*"
+    ],
+    "events": [
+      "bizsnap.*"
+    ]
+  }
+}
