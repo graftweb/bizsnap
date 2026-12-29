@@ -21,7 +21,8 @@
     "dev:full": "node scripts/dev.mjs",
     "deploy": "node scripts/deploy.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "backup": "node scripts/backup.mjs"
+    "backup": "node scripts/backup.mjs",
+    "bench": "node scripts/bench.mjs"
   },
   "devDependencies": {
     "@graftweb/rootstock-cli": "^0.3.0",

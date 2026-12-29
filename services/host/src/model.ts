@@ -78,6 +78,17 @@ export async function userRoles(db: D1Database, tenantId: string, userId: string
   return (await all<{ role_id: string }>(db, "SELECT role_id FROM user_roles WHERE tenant_id = ? AND user_id = ? ORDER BY role_id", tenantId, userId)).map((r) => r.role_id);
 }
 
+/** A user's role ids and the union of their permissions, from rows of (role_id, permissions). */
+export function rolesFrom(rows: { role_id: string; permissions: string | null }[]): { roles: string[]; permissions: string[] } {
+  return { roles: rows.map((r) => r.role_id), permissions: [...new Set(rows.flatMap((r) => json<string[]>(r.permissions, [])))] };
+}
+
+export const ROLES_SQL = "SELECT ur.role_id, r.permissions FROM user_roles ur LEFT JOIN roles r ON r.tenant_id = ur.tenant_id AND r.id = ur.role_id WHERE ur.tenant_id = ? AND ur.user_id = ? ORDER BY ur.role_id";
+
+export async function userRolesAndPermissions(db: D1Database, tenantId: string, userId: string): Promise<{ roles: string[]; permissions: string[] }> {
+  return rolesFrom(await all<{ role_id: string; permissions: string | null }>(db, ROLES_SQL, tenantId, userId));
+}
+
 /** The union of the permissions of a user's roles. */
 export async function userPermissions(db: D1Database, tenantId: string, userId: string): Promise<string[]> {
   const rows = await all<{ permissions: string }>(db, "SELECT r.permissions FROM user_roles ur JOIN roles r ON r.tenant_id = ur.tenant_id AND r.id = ur.role_id WHERE ur.tenant_id = ? AND ur.user_id = ?", tenantId, userId);
@@ -115,10 +126,14 @@ export const getApp = (db: D1Database, tenantId: string, appId: string) => first
 export const getTenantRow = (db: D1Database, tenantId: string) => first<TenantRow>(db, "SELECT * FROM tenants WHERE id = ?", tenantId);
 
 /** The other apps of an app's package. */
+export const PACKAGE_APPS_SQL = "SELECT b.app_id FROM apps a JOIN apps b ON b.tenant_id = a.tenant_id AND b.package_id = a.package_id AND b.app_id != a.app_id WHERE a.tenant_id = ? AND a.app_id = ? ORDER BY b.app_id";
+
 export async function packageApps(db: D1Database, tenantId: string, appId: string): Promise<string[]> {
-  return (await all<{ app_id: string }>(db, "SELECT b.app_id FROM apps a JOIN apps b ON b.tenant_id = a.tenant_id AND b.package_id = a.package_id AND b.app_id != a.app_id WHERE a.tenant_id = ? AND a.app_id = ? ORDER BY b.app_id", tenantId, appId)).map((r) => r.app_id);
+  return (await all<{ app_id: string }>(db, PACKAGE_APPS_SQL, tenantId, appId)).map((r) => r.app_id);
 }
 
+export const ORG_UNITS_SQL = "SELECT unit_id FROM user_org_units WHERE tenant_id = ? AND user_id = ? ORDER BY unit_id";
+
 export async function userOrgUnits(db: D1Database, tenantId: string, userId: string): Promise<string[]> {
-  return (await all<{ unit_id: string }>(db, "SELECT unit_id FROM user_org_units WHERE tenant_id = ? AND user_id = ? ORDER BY unit_id", tenantId, userId)).map((r) => r.unit_id);
+  return (await all<{ unit_id: string }>(db, ORG_UNITS_SQL, tenantId, userId)).map((r) => r.unit_id);
 }

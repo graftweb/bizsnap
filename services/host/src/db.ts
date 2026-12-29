@@ -15,6 +15,11 @@ export async function run(db: D1Database, sql: string, ...args: SqlArg[]): Promi
 
 export const stmt = (db: D1Database, sql: string, ...args: SqlArg[]) => db.prepare(sql).bind(...args);
 
+/** Several reads in one round trip to D1: each statement's rows, in order. */
+export async function reads(db: D1Database, statements: D1PreparedStatement[]): Promise<unknown[][]> {
+  return (await db.batch(statements)).map((r) => r.results);
+}
+
 export function json<T>(text: string | null | undefined, fallback: T): T {
   if (text === null || text === undefined || text === "") return fallback;
   try {

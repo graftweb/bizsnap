@@ -28,10 +28,13 @@ export interface AppOptions {
 export function createApp(options: AppOptions = {}) {
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
+    const started = Date.now();
     c.set("requestId", crypto.randomUUID());
     assertTenantMode(c.env, c.req.raw);
     await next();
     c.header("cache-control", c.res.headers.get("cache-control") ?? "no-store");
+    // The time spent in the Worker (its I/O included), apart from the network: npm run bench reads it.
+    if (!c.res.headers.has("server-timing")) c.header("server-timing", `app;dur=${Date.now() - started}`);
   });
   app.onError((err, c) => {
     if (err instanceof HttpError) return errorResponse(err, c.get("requestId"));

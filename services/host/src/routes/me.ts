@@ -4,7 +4,7 @@ import { all, json, run } from "../db.js";
 import { invalid } from "../errors.js";
 import { appPermissions } from "../delegation.js";
 import { authed, jsonBody } from "../middleware.js";
-import { getUser, userInfo, userRoles } from "../model.js";
+import { getUser, userInfo } from "../model.js";
 import { object, optStr } from "../validate.js";
 
 const LOCALE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
@@ -23,7 +23,7 @@ export const meRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
     const t = c.get("tenant");
     const u = c.get("user");
-    return c.json(userInfo(t, u, await userRoles(c.env.DB, t.id, u.id)));
+    return c.json(userInfo(t, u, c.get("roles")));
   })
   .patch("/", async (c) => {
     const b = object(await jsonBody(c));
@@ -48,7 +48,7 @@ export const meRoutes = new Hono<AppEnv>()
       u.id,
     );
     const next = (await getUser(c.env.DB, t.id, u.id))!;
-    return c.json(userInfo(t, next, await userRoles(c.env.DB, t.id, u.id)));
+    return c.json(userInfo(t, next, c.get("roles")));
   })
   .get("/permissions", async (c) => {
     const t = c.get("tenant");
