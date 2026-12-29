@@ -130,7 +130,7 @@ describe("tokens and permissions", () => {
     expect(r.status).toBe(200);
     expect(r.json.gateway).toBe("https://rs.test/acme");
     const a = assertion();
-    expect(a.scope).toBe("app:acme.crm.web:*");
+    expect(a.scope).toBe("app:acme.crm.web:* app:bizsnap.platform:audit.write");
     expect(a.azp).toBe("acme.crm.web");
     expect(a.via).toBe("graft");
     expect(a.target).toBe("acme.crm.web");
@@ -156,7 +156,7 @@ describe("tokens and permissions", () => {
     expect(check.json).toEqual({ "app:bizsnap.platform:notify.send": true, "host:users.read": false, "app:acme.crm.web:deals.write": true });
 
     await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob });
-    expect(assertion().scope).toBe("app:acme.crm.web:* app:bizsnap.platform:notify.send");
+    expect(assertion().scope).toBe("app:acme.crm.web:* app:bizsnap.platform:audit.write app:bizsnap.platform:notify.send");
 
     expect((await h.request("/api/permissions/acme.crm.web", { method: "DELETE", cookie: bob })).status).toBe(204);
     const after = await h.request("/api/permissions?app=acme.crm.web", { cookie: bob });
@@ -166,7 +166,7 @@ describe("tokens and permissions", () => {
   it("applies what an administrator trusts for everyone", async () => {
     await h.env.DB.prepare("INSERT INTO pretrusted (tenant_id, app_id, permission) VALUES ('acme', 'acme.crm.web', 'host:users.read')").run();
     await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob });
-    expect(assertion().scope).toBe("app:acme.crm.web:* host:users.read");
+    expect(assertion().scope).toBe("app:acme.crm.web:* app:bizsnap.platform:audit.write host:users.read");
   });
 
   it("lets apps of one package use each other by role, without asking", async () => {
@@ -175,9 +175,9 @@ describe("tokens and permissions", () => {
     const role = (await h.request("/api/admin/roles", { cookie: root })).json.items.find((r: { id: string }) => r.id === "crm.user");
     await h.request("/api/admin/roles/crm.user", { method: "PATCH", body: { permissions: ["app:acme.crm.web:*", "app:acme.crm.reports:read"], revision: role.revision }, cookie: root });
     await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: bob });
-    expect(assertion().scope).toBe("app:acme.crm.reports:read app:acme.crm.web:*");
+    expect(assertion().scope).toBe("app:acme.crm.reports:read app:acme.crm.web:* app:bizsnap.platform:audit.write");
     await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.reports" }, cookie: bob });
-    expect(assertion().scope).toBe("app:acme.crm.reports:read app:acme.crm.web:*");
+    expect(assertion().scope).toBe("app:acme.crm.reports:read app:acme.crm.web:* app:bizsnap.platform:audit.write");
     const check = await h.request("/api/permissions/check", { body: { app: "acme.crm.web", permissions: ["app:acme.crm.reports:read", "app:acme.md.web:customers.read"] }, cookie: bob });
     expect(check.json).toEqual({ "app:acme.crm.reports:read": true, "app:acme.md.web:customers.read": false });
     // Another package's app gets nothing of it without delegation.
@@ -195,7 +195,7 @@ describe("tokens and permissions", () => {
     await h.request("/api/permissions/grant", { body: { app: "acme.sync.job", allow: ["app:bizsnap.platform:notify.send"] }, cookie: bob });
     const put = h.rootstock.last(/^\/v1\/users\/[^/]+\/consents\/acme.sync.job$/)!;
     expect(put.method).toBe("PUT");
-    expect(put.body).toEqual({ scopes: [{ resource: "app:acme.sync.job", access: ["*"] }, { resource: "app:bizsnap.platform", access: ["notify.send"] }], offline: true });
+    expect(put.body).toEqual({ scopes: [{ resource: "app:acme.sync.job", access: ["*"] }, { resource: "app:bizsnap.platform", access: ["audit.write", "notify.send"] }], offline: true });
     await h.request("/api/permissions/acme.sync.job", { method: "DELETE", cookie: bob });
     expect(h.rootstock.last(/consents\/acme.sync.job$/)!.method).toBe("DELETE");
   });

@@ -198,6 +198,7 @@ ceiling(u, azp, target) =
 
 - **同一个包内的 App 互相调用不弹窗**：如果 target 是 azp 本身或 azp 同包的其他 App，ceiling 包含该包所有 App 中 RBAC 允许的部分（App 之间的调用由角色决定）。安装时，Installer 会把同包其他 App 的 scope（`app:<同包 App>:*`）放进 `grant.delegate`，Rootstock 仍会与目标声明的 scope 求交。这些权限不会出现在 `/api/permissions` 的 `requested` 里。
 - 其他包的 scope：只有本包在 `requires.packages` 中依赖了那个包、**并且**它出现在那个包的 `exports.scopes` 中，才会进入 `grant.delegate`（否则安装计划里列为 `needsApproval`，需要管理员确认），之后再由预先信任或用户同意决定是否生效。
+- **业务审计默认授予**：`app:bizsnap.platform:audit.write` 只能追加，而且执行者取自 principal，风险低。Installer 把它放进每个 App 的 `grant.delegate`，ceiling 也总是带上它（前提是令牌里还有别的权限），不弹窗，也不出现在 `requested` 中。`notify.send` 不在此列，仍需用户同意或管理员预先信任。
 - Shell 自己调用时（没有 azp）：`ceiling = RBAC(u) 中属于 target 的部分`。
 - 为控制令牌大小（反向代理默认单个请求头最大 8 KB），ceiling 只包含该 App 能到达的资源，同一个 App 的多个 scope 合并成 `app:<id>:*` 的条件是 RBAC 本来就允许 `*`。
 - “委托权限”只针对 App 访问**它自己以外**的资源。App 自己的功能只由角色决定，不会弹窗。

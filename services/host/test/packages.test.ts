@@ -78,7 +78,7 @@ describe("install, upgrade, rollback, uninstall", () => {
 
     const app = h.rootstock.apps.get("acme.crm.web")!;
     expect(app.secrets.has("API_KEY")).toBe(true);
-    expect(app.grant).toMatchObject({ app: [{ resource: "app:bizsnap.platform", access: ["notify.send"] }], delegate: [{ resource: "app:bizsnap.platform", access: ["notify.send"] }, { resource: "host:users.read", access: ["call"] }], offline: false });
+    expect(app.grant).toMatchObject({ app: [{ resource: "app:bizsnap.platform", access: ["notify.send"] }], delegate: [{ resource: "app:bizsnap.platform", access: ["notify.send", "audit.write"] }, { resource: "host:users.read", access: ["call"] }], offline: false });
     expect(app.resources).toEqual([{ binding: "DB", granted: true, quota: 1 << 30 }]);
     expect(app.active).toBeTruthy();
 
@@ -198,13 +198,13 @@ describe("packages of several apps", () => {
     expect((await upload(zip)).status).toBe(201);
     const { job } = await install("acme.erp", { version: "1.0.0" });
     expect(job.status).toBe("succeeded");
-    expect(h.rootstock.apps.get("acme.erp.orders")!.grant!.delegate).toEqual([{ resource: "app:acme.erp.stock", access: ["*"] }]);
-    expect(h.rootstock.apps.get("acme.erp.stock")!.grant!.delegate).toEqual([{ resource: "app:acme.erp.orders", access: ["*"] }]);
+    expect(h.rootstock.apps.get("acme.erp.orders")!.grant!.delegate).toEqual([{ resource: "app:acme.erp.stock", access: ["*"] }, { resource: "app:bizsnap.platform", access: ["audit.write"] }]);
+    expect(h.rootstock.apps.get("acme.erp.stock")!.grant!.delegate).toEqual([{ resource: "app:acme.erp.orders", access: ["*"] }, { resource: "app:bizsnap.platform", access: ["audit.write"] }]);
     // Users are not asked for them.
     expect((await h.request("/api/permissions?app=acme.erp.orders", { cookie: root })).json.requested).toEqual([]);
     await h.request("/api/rootstock-token", { body: { azp: "acme.erp.orders", target: "acme.erp.orders" }, cookie: root });
     const form = h.rootstock.last("/v1/token")!.body as { subject_token: string };
-    expect(JSON.parse(Buffer.from(form.subject_token.split(".")[1]!, "base64url").toString()).scope).toBe("app:acme.erp.orders:* app:acme.erp.stock:*");
+    expect(JSON.parse(Buffer.from(form.subject_token.split(".")[1]!, "base64url").toString()).scope).toBe("app:acme.erp.orders:* app:acme.erp.stock:* app:bizsnap.platform:audit.write");
   });
 });
 
