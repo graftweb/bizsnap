@@ -170,6 +170,8 @@ describe("install, upgrade, rollback, uninstall", () => {
     expect(await count(() => h.request("/api/auth/session", { cookie: root }))).toBe(1);
     expect(await count(() => h.request("/api/catalog", { cookie: root }))).toBe(2);
     expect(await count(() => h.request("/api/rootstock-token", { body: { target: "acme.crm.web" }, cookie: root }))).toBe(2);
+    const url = (await h.request("/api/catalog", { cookie: root })).json.packages[0].apps[0].url as string;
+    expect(await count(() => h.app.fetch(new Request("http://localhost:8790" + url, { headers: { cookie: root } }), h.env))).toBe(2);
   });
 
   it("upgrades, and rolls back", async () => {
