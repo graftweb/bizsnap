@@ -1,7 +1,7 @@
 # BizSnap 设计
 
 > 状态：设计 v1（已确认，开发中）。
-> 依据：graft `main` 4bef8fc（npm 0.4.0）、rootstock `main` d9805bd（0.2.0 之后）、graft-examples、graftrun；npm 上 react-router 8.5.5 等的实时版本。结论都对照过代码，前端模板的关键结论还做了本地构建实验。
+> 依据：graft `main` 4bef8fc（npm 0.4.0）、rootstock `main` d9805bd（0.2.0 之后）、graft-examples、graftrun；npm 上 react-router 8.5.5 等的实时版本。结论都对照过代码，前端模板的关键结论还做了本地构建实验。§12、§13 的状态按 Graft 0.5.1、Rootstock 0.3.0 更新。
 
 ---
 
@@ -288,7 +288,7 @@ App 前端（@bizsnap/sdk）            Shell PermissionBroker                 H
 
 - **弹窗只能由 Host 绘制**，App 不能伪造或遮挡它。同一个 App 的弹窗限频（例如被拒后 10 分钟内不再询问），并提供“拒绝且不再询问”。
 - **超时**：Shell 把 `bizsnap.perm.request` 和 `bizsnap.ui.confirm` 声明为交互式方法（`interactive: true`，G4），调用没有截止时间，只能取消。`rootstock.fetch` 不是交互式方法：可能触发询问的后端调用由 App 自己用 `backend(app, { timeoutMs: 0 })` 发出。
-- **被动信号**：Rootstock 的 `requireScope` 返回的 `E_FORBIDDEN` 中 `detail.missing` 是本地名（R2）。我们在 `@bizsnap/server-sdk` 里约定一种错误体，App 后端用 `needDelegation([...全名])` 返回 `403 { code: "BIZSNAP_PERMISSION_REQUIRED", permissions }`。如果目标 App 或平台 App 拒绝了跨 App 调用，调用方把错误透传给前端。Shell 用自己包装的 fetch 代理识别这种响应（`rootstockProxy` 只在 401 时重试，见 R3）。
+- **被动信号**：Rootstock 的 `requireScope` 返回的 `E_FORBIDDEN` 中 `detail.missing` 是本地名（R2）。我们在 `@bizsnap/server-sdk` 里约定一种错误体，App 后端用 `needDelegation([...全名])` 返回 `403 { code: "BIZSNAP_PERMISSION_REQUIRED", permissions }`。如果目标 App 或平台 App 拒绝了跨 App 调用，调用方把错误透传给前端。Shell 用自己包装的 fetch 代理识别这种响应，也识别 Rootstock 0.3 说明了缺少哪些权限、且用户可以允许的拒绝（`detail.reason` 为 `consent` 或 `ceiling`，R2）；`@bizsnap/sdk` 的 `deniedPermissions` 和 server-sdk 的 `fromRootstock` 用同一规则。
 - **离线**：App 申请了 `offline` 时，用户首次授权会同时写入 Rootstock 的 `PUT /v1/users/{u}/consents/{app}`；用户角色变化时，Host 重写或删除这份 consent（R5）。
 
 ### 6.4 平台 App 的保护
@@ -383,8 +383,8 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 | 1 | Graft 的 registry 和 storage 在浏览器里 | 管理员装一次，所有用户不会自动可用；每台设备都要完整下载 | 服务端包目录 + CatalogSync；按 contentHash 安装（`expect`）；业务数据只放 Rootstock | G2：增量安装 |
 | 2 | 运行时弹窗授权没有平台支持 | 核心需求 | PermissionBroker + 方案 A（consent 签进 ceiling）+ 短 TTL + 约定的错误体 | R1–R4：在线委托 consent、`E_CONSENT_REQUIRED`、代理钩子、按 App 撤销 |
 | 3 | 授权弹窗等待用户时调用超时 | 授权失败 | 交互式 Host 方法（Graft 0.5.0）；可能触发询问的后端调用用 `timeoutMs: 0` | G4（已解决） |
-| 4 | 多 App 包不能原子安装或升级 | 半装状态 | Installer 按依赖顺序执行 + 补偿 + 后端向前兼容 | R7：deployment group |
-| 5 | auth-requests 只针对活动部署 | 首次部署和升级时有一段报错窗口 | 解析本地清单，部署前写 grant | R6 |
+| 4 | 多 App 包不能原子安装或升级 | 半装状态 | Installer 按依赖顺序执行 + 补偿 + 后端向前兼容 | R7：deployment group（Rootstock 0.3.0 已提供） |
+| 5 | auth-requests 只针对活动部署 | 首次部署和升级时有一段报错窗口 | 解析本地清单，部署前写 grant | R6（Rootstock 0.3.0 已提供） |
 | 6 | 一页只有一个路径绑定 | 主体区一次一个 App | 设计上接受；侧面板用参数绑定 | — |
 | 7 | iframe 数量和内存（尤其移动端和 Safari） | 仪表盘卡顿 | 懒挂载、休眠、同屏上限、骨架屏；只装可信来源的 App | G11：一个 iframe 渲染多个小部件 |
 | 8 | 小部件不能按内容自适应高度 | 布局僵硬 | 网格尺寸由清单声明，Host 控制；`bizsnap.widget.resize` | G6：`autoHeight`（Graft 0.5.0 已提供，Shell 尚未使用） |
@@ -425,23 +425,23 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 
 ### Rootstock
 
-| ID | 优先级 | 问题 → 建议 |
-|---|---|---|
-| R1 | P0 | 在线委托 consent 不由平台强制（`server/src/auth/auth.ts`）→ `requireConsentForDelegation`，或按权限设置 consent 模式 |
-| R2 | P1 | 没有标准的“需要授权”信号，`missing` 是本地名 → 定义 `E_CONSENT_REQUIRED`，用全名，并在 `env.RS.app/host` 中透传 |
-| R3 | P1 | `rootstockProxy` 只在 401 时重试，缓存只能整体清空 → 增加 `onDenied` / `onResponse` 钩子和 `invalidate({azp,target})` |
-| R4 | P1 | 撤销只能针对整个用户 → `revoke` 支持按 App 撤销 |
-| R5 | P1 | 离线 ceiling 不随角色变化 → 写进文档；可选：回调 Host 获取当前 ceiling |
-| R6 | P1 | auth-requests 只针对活动部署 → 支持按包 digest 查询；部署时可附带 grant，或用 `requireGrant` |
-| R7 | P1 | 没有多 App 原子部署 → deployment group |
-| R8 | P2 | 没有共享 SQL → 租户级共享 SQL，或只读副本 / 物化视图 |
-| R9 | P2 | 只有 `batch()` → batch 支持断言语句，或受限的 `transaction(fn)` |
-| R10 | P2 | Host API 没有类型和描述 → host-scopes 附带 OpenAPI，纳入 describe 和 `rootstock types` |
-| R11 | P2 | 没有实时推送 → 规划 push-to-user，并与 Graft 事件桥接 |
-| R12 | P2 | 包按租户存储 → 运营级共享包仓库 |
-| R13 | P2 | 没有源码包约定 → 增加 `provenance` 和一个不加载的 `source/` 目录 |
-| R14 | P2 | 没有业务审计 API → `env.RS.audit(entry)` |
-| R15–R17 | P2 | 尽早发布 1.0；文档写明 ERP 场景的配额和限流建议值；SQL 增加时间预算 |
+| ID | 优先级 | 问题 → 建议 | 状态 |
+|---|---|---|---|
+| R1 | P0 | 在线委托 consent 不由平台强制（`server/src/auth/auth.ts`）→ `requireConsentForDelegation`，或按权限设置 consent 模式 | 0.3.0 已解决（`requireConsentForDelegation`） |
+| R2 | P1 | 没有标准的“需要授权”信号，`missing` 是本地名 → 定义 `E_CONSENT_REQUIRED`，用全名，并在 `env.RS.app/host` 中透传 | 0.3.0 已解决（`detail.permissions`、`detail.reason`，`E_CONSENT_REQUIRED`） |
+| R3 | P1 | `rootstockProxy` 只在 401 时重试，缓存只能整体清空 → 增加 `onDenied` / `onResponse` 钩子和 `invalidate({azp,target})` | 0.3.0 已解决（`onDenied`、`invalidate`；Shell 用自己的代理，同样处理） |
+| R4 | P1 | 撤销只能针对整个用户 → `revoke` 支持按 App 撤销 | 未解决 |
+| R5 | P1 | 离线 ceiling 不随角色变化 → 写进文档；可选：回调 Host 获取当前 ceiling | 未解决 |
+| R6 | P1 | auth-requests 只针对活动部署 → 支持按包 digest 查询；部署时可附带 grant，或用 `requireGrant` | 0.3.0 已解决（按 digest 的 auth-requests、部署时 `grant`/`requireGrant`） |
+| R7 | P1 | 没有多 App 原子部署 → deployment group | 0.3.0 已解决（deployment group） |
+| R8 | P2 | 没有共享 SQL → 租户级共享 SQL，或只读副本 / 物化视图 | 未解决 |
+| R9 | P2 | 只有 `batch()` → batch 支持断言语句，或受限的 `transaction(fn)` | 未解决 |
+| R10 | P2 | Host API 没有类型和描述 → host-scopes 附带 OpenAPI，纳入 describe 和 `rootstock types` | 未解决 |
+| R11 | P2 | 没有实时推送 → 规划 push-to-user，并与 Graft 事件桥接 | 未解决 |
+| R12 | P2 | 包按租户存储 → 运营级共享包仓库 | 未解决 |
+| R13 | P2 | 没有源码包约定 → 增加 `provenance` 和一个不加载的 `source/` 目录 | 未解决 |
+| R14 | P2 | 没有业务审计 API → `env.RS.audit(entry)` | 未解决 |
+| R15–R17 | P2 | 尽早发布 1.0；文档写明 ERP 场景的配额和限流建议值；SQL 增加时间预算 | 未解决 |
 
 
 ---
