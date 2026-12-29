@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { useShell } from "../shell/context";
 import { BottomNav } from "./BottomNav";
+import { CommandPalette } from "./CommandPalette";
+import { ConnectionBanner } from "./ConnectionBanner";
 import { SidePanel } from "./SidePanel";
 import { Sidebar, SidebarItems } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -21,6 +23,7 @@ export function AppLayout() {
   return (
     <div className="flex h-full flex-col">
       <TopBar />
+      <ConnectionBanner />
       <div className="relative flex min-h-0 flex-1">
         <Sidebar railOpen={railOpen} setRailOpen={setRailOpen} />
         <main className="relative min-w-0 flex-1 overflow-hidden" data-testid="main">
@@ -29,6 +32,7 @@ export function AppLayout() {
         <SidePanel />
       </div>
       <BottomNav />
+      <CommandPalette />
       <Sheet open={ui.drawerOpen} onOpenChange={ui.setDrawerOpen}>
         <SheetContent side="left" aria-describedby={undefined}>
           <SheetTitle className="flex h-[52px] items-center border-b px-4 text-sm font-semibold">{session.tenant.name || t("app.name")}</SheetTitle>

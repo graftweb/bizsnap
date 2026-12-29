@@ -45,6 +45,15 @@ In the browser console, `__bizsnapMock.push({ type, data })` simulates an event 
 - Pinned shortcuts in the sidebar can be dragged to another place, moved with Alt+Shift+Up/Down, and unpinned.
 - At most 8 app documents run at once (3 on phones); the least recently used ones hibernate.
 
+## Command palette and connection
+
+- ⌘K / Ctrl+K (on the Shell page, or forwarded by an app with `bizsnap.ui.shortcut`) and the search box open the
+  command palette: the Shell's pages, the package routes and every shortcut, searched by all the words typed.
+- Without the network, or with the event stream down for more than 3 s, a line under the top bar says so; loaded apps
+  keep working, and the Shell resyncs once the stream is back. When the session or the catalog cannot be read at
+  start, the splash page shows the error with a retry.
+- Phones: *Favorites* in the bottom navigation lists the pinned shortcuts.
+
 ## Side panel, settings and theme
 
 - `bizsnap.nav.open(target, { panel: true })` opens an app route in the side panel, over the right of the main area

@@ -23,7 +23,8 @@ const CLOSED = 2;
 /**
  * GET /api/events as ShellEvents. EventSource reconnects by itself after the server ends the stream, with
  * Last-Event-ID, so missed events are replayed; when it gives up (an error status), the stream is opened again
- * after a delay and "resync" tells the Shell to read again what it may have missed.
+ * after a delay and "resync" tells the Shell to read again what it may have missed. "connection" tells whether the
+ * stream is up: it goes down for a moment each time the server ends a stream, so the Shell waits before it shows it.
  */
 export function eventStream(url: string, on: (e: ShellEvent) => void, o: EventStreamOptions = {}): () => void {
   const open = o.open ?? ((u: string) => new EventSource(u, { withCredentials: true }) as unknown as EventSourceLike);
@@ -50,13 +51,16 @@ export function eventStream(url: string, on: (e: ShellEvent) => void, o: EventSt
     }
     es.onopen = () => {
       delay = first;
+      on({ type: "connection", data: { connected: true } });
       if (lost) {
         lost = false;
         on({ type: "resync", data: {} });
       }
     };
     es.onerror = () => {
-      if (stopped || !es || es.readyState !== CLOSED) return;
+      if (stopped || !es) return;
+      on({ type: "connection", data: { connected: false } });
+      if (es.readyState !== CLOSED) return;
       es.close();
       lost = true;
       timer = setTimeout(connect, delay);

@@ -24,10 +24,10 @@ export function TopBar() {
         {ui.title || tenant.name}
       </div>
       <div className="hidden flex-1 justify-center md:flex">
-        <Button variant="outline" className="h-9 w-full max-w-md justify-start gap-2 text-muted-foreground max-xl:w-9 max-xl:justify-center max-xl:px-0" onClick={() => navigate("/apps")}>
+        <Button variant="outline" className="h-9 w-full max-w-md justify-start gap-2 text-muted-foreground max-xl:w-9 max-xl:justify-center max-xl:px-0" onClick={() => ui.setPaletteOpen(true)} data-testid="search">
           <SearchIcon />
           <span className="max-xl:hidden">{t("top.search")}</span>
-          <kbd className="ml-auto rounded border bg-muted px-1.5 text-[11px] max-xl:hidden">⌘K</kbd>
+          <kbd className="ml-auto rounded border bg-muted px-1.5 text-[11px] max-xl:hidden">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
         </Button>
       </div>
       <NotificationsMenu />

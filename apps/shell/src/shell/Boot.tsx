@@ -38,18 +38,28 @@ export function Boot({ api }: { api: ShellApi }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   // Why the user is on the sign-in page again, if not by their own choice.
   const [notice, setNotice] = useState<MessageKey | null>(null);
+  // The backend could not be reached at start: not a reason to ask the user to sign in.
+  const [unreachable, setUnreachable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    api.session().then(setSession, () => setSession(null));
-  }, [api]);
+    setUnreachable(false);
+    api.session().then(setSession, (e: unknown) => {
+      console.warn("bizsnap: the session could not be read", e);
+      setUnreachable(true);
+    });
+  }, [api, attempt]);
   const signedOut = useCallback((why?: MessageKey) => {
     setNotice(why ?? null);
     setSession(null);
   }, []);
-  if (session === undefined) return <Splash />;
+  if (session === undefined) return unreachable ? <Splash error={translator(uiLocale(navigator.language))("connection.startFailed")} onRetry={() => setAttempt((n) => n + 1)} /> : <Splash />;
   if (session === null) return <LoginPage api={api} notice={notice} onSignedIn={setSession} />;
   if (session.mustChangePassword) return <ChangePasswordPage api={api} session={session} onDone={() => signedOut("password.done")} />;
   return <SignedIn key={session.user.id} api={api} session={session} onSessionChange={setSession} onSignedOut={signedOut} />;
 }
+
+/** How long the stream may be down before the Shell says so: it drops for a moment whenever the server ends one. */
+const CONNECTION_GRACE_MS = 3000;
 
 const ENDED: Record<string, MessageKey> = { password: "session.endedPassword", disabled: "session.endedDisabled" };
 
@@ -62,6 +72,20 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
   const [failure, setFailure] = useState<unknown>(null);
   const [dark, setDark] = useState(systemPrefersDark);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // The pushed events' stream down for a while, or the browser offline.
+  const [streamLost, setStreamLost] = useState(false);
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    addEventListener("online", up);
+    addEventListener("offline", down);
+    return () => {
+      removeEventListener("online", up);
+      removeEventListener("offline", down);
+    };
+  }, []);
   const [title, setTitle] = useState("");
   const index = useMemo(() => (catalog ? indexCatalog(catalog) : EMPTY_INDEX), [catalog]);
   const indexRef = useRef<CatalogIndex>(index);
@@ -160,7 +184,13 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
       },
       toast: (appId, o) => showToast(o, appNameRef.current(appId)),
       confirm: (appId, options) => dialogs.show({ kind: "confirm", appName: appNameRef.current(appId), options }),
-      shortcut: (_appId, key) => shellShortcut(key, { openDrawer: () => setDrawerOpen(true), closeAll: () => setDrawerOpen(false), apps: () => void router.navigate("/apps") }),
+      shortcut: (_appId, key) => shellShortcut(key, {
+          closeAll: () => {
+            setDrawerOpen(false);
+            setPaletteOpen(false);
+          },
+          palette: () => setPaletteOpen(true),
+        }),
       permissions: broker,
       audit: (e) => audit.add(e),
       widget: (instanceId) => widgets.get(instanceId),
@@ -182,8 +212,23 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     if (!host) return;
     const reloadCatalog = () => api.catalog().then(setCatalog, (e: unknown) => console.warn("bizsnap: the catalog could not be read", e));
     const reloadPrefs = () => api.prefs().then(setPrefs, (e: unknown) => console.warn("bizsnap: preferences could not be read", e));
+    let lostTimer: ReturnType<typeof setTimeout> | undefined;
+    let lost = false;
     const on = (e: ShellEvent) => {
       switch (e.type) {
+        case "connection":
+          clearTimeout(lostTimer);
+          if (e.data.connected) {
+            if (lost) toast.success(tRef.current("connection.back"));
+            lost = false;
+            setStreamLost(false);
+          } else if (!lost) {
+            lostTimer = setTimeout(() => {
+              lost = true;
+              setStreamLost(true);
+            }, CONNECTION_GRACE_MS);
+          }
+          break;
         case "catalog.changed":
           if (e.data.revision !== revisionRef.current) void reloadCatalog();
           break;
@@ -227,7 +272,10 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     };
     const off = api.events(on);
     void notifications.load();
-    return off;
+    return () => {
+      clearTimeout(lostTimer);
+      off();
+    };
   }, [host, api, broker, tokens, notifications, router, onSignedOut]);
 
   // CatalogSync: the app on screen first, then the rest.
@@ -275,6 +323,18 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     host?.setContext({ locale });
   }, [host, locale]);
 
+  // ⌘K / Ctrl+K on the Shell page; an app forwards it with bizsnap.ui.shortcut.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const updatePrefs = useCallback(
@@ -302,7 +362,7 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     onSignedOut();
   }, [api, dialogs, tokens, onSignedOut]);
 
-  if (failure) return <Splash error={failure instanceof ApiError ? failure.message : String(failure)} />;
+  if (failure) return <Splash error={failure instanceof ApiError ? failure.message : String(failure)} onRetry={() => location.reload()} />;
   if (!host || !catalog || !prefs) return <Splash />;
 
   const value: ShellContextValue = {
@@ -324,7 +384,8 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     appName,
     updateUser,
     logout,
-    ui: { drawerOpen, setDrawerOpen, title, setTitle },
+    ui: { drawerOpen, setDrawerOpen, paletteOpen, setPaletteOpen, title, setTitle },
+    connection: !online ? "offline" : streamLost ? "unreachable" : "online",
   };
   return (
     <ShellContext.Provider value={value}>
@@ -360,9 +421,9 @@ function showToast(o: ToastOptions, appName: string): Promise<boolean> {
 }
 
 /** The Shell's global shortcuts, also when an app has the focus and forwards the key. */
-function shellShortcut(key: ShortcutInfo, ui: { openDrawer(): void; closeAll(): void; apps(): void }): boolean {
+function shellShortcut(key: ShortcutInfo, ui: { closeAll(): void; palette(): void }): boolean {
   if ((key.metaKey || key.ctrlKey) && key.key.toLowerCase() === "k") {
-    ui.apps();
+    ui.palette();
     return true;
   }
   if (key.key === "Escape") {
