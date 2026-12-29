@@ -1,8 +1,9 @@
 name: Publish
 # Publishes a release's npm packages: the tarballs of its GitHub release (release.yml), checked against its
 # SHA256SUMS, in dependency order, with provenance. By hand, once the release is made (CONTRIBUTING.md, "Releases").
-# Needs the repository secret NPM_TOKEN: an npm granular access token that may publish the @bizsnap packages.
-# A dry run unless publish is set.
+# No npm token: npm Trusted Publishing, with this workflow's GitHub OIDC token (id-token: write). Each package trusts
+# graftweb/bizsnap's publish.yml (scripts/release/trust.mjs, once after the first publish, which is done by hand with
+# scripts/release/first-publish.mjs). Renaming this file breaks the trust. A dry run unless publish is set.
 on:
   workflow_dispatch:
     inputs:
@@ -21,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read # the release's assets (gh release download)
-      id-token: write # npm provenance
+      id-token: write # npm Trusted Publishing and provenance
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +41,12 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+      - name: npm 11.5.1 or later (Trusted Publishing)
+        run: |
+          v="$(npm --version)"
+          node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$v" \
+            || npm install -g npm@11
+          npm --version
       - name: The release's tarballs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,7 +56,6 @@ jobs:
           (cd release && sha256sum -c --ignore-missing SHA256SUMS)
       - name: npm publish
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           PUBLISH: ${{ inputs.publish }}
           VERSION: ${{ steps.v.outputs.version }}
           TAG: ${{ steps.v.outputs.tag }}

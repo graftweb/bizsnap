@@ -40,5 +40,7 @@ node -e '
   const files = fs.readdirSync(out).filter((f) => f.endsWith(".tgz")).sort();
   fs.writeFileSync(out + "/release.json", JSON.stringify({ version, commit: process.env.GITHUB_SHA ?? null, files }, null, 2) + "\n");
 ' "$out" "$version"
-(cd "$out" && sha256sum *.tgz release.json > SHA256SUMS)
+# sha256sum is GNU coreutils; macOS has shasum, with the same output.
+if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+(cd "$out" && $sum *.tgz release.json > SHA256SUMS)
 ls -l "$out"
