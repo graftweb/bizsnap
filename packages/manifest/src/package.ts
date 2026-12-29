@@ -1,0 +1,192 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { validateManifest as validateGraftManifest } from "@graftweb/protocol/manifest";
+import { validateManifest as validateRootstockManifest } from "@graftweb/rootstock-protocol";
+import { parsePermission } from "./names.js";
+import type { BizSnapManifest, ManifestIssue } from "./types.js";
+import { validateManifest } from "./validate.js";
+
+/** File name of the manifest at the root of a package. */
+export const MANIFEST_FILE = "bizsnap.json";
+/** File extension of a package. */
+export const PACKAGE_EXTENSION = ".bizsnap";
+/** Media type of a package. */
+export const PACKAGE_MEDIA_TYPE = "application/vnd.bizsnap.package+zip";
+
+export type PackageFiles = Map<string, Uint8Array>;
+
+/** What the front end of an app asks for, as its graft.json says. */
+export interface FrontEndInfo {
+  path: string;
+  manifest: Record<string, unknown>;
+}
+
+/** What the backend of an app offers and asks for, as its rootstock.json says. */
+export interface BackEndInfo {
+  path: string;
+  manifest: Record<string, unknown>;
+  /** Scope names of auth.scopes. */
+  scopes: string[];
+  /** auth.requests.delegate. */
+  delegate: string[];
+}
+
+export interface CheckedApp {
+  id: string;
+  graft?: FrontEndInfo;
+  rootstock?: BackEndInfo;
+}
+
+export type CheckResult =
+  | { ok: true; manifest: BizSnapManifest; apps: CheckedApp[]; issues: ManifestIssue[] }
+  | { ok: false; manifest?: BizSnapManifest; apps: CheckedApp[]; issues: ManifestIssue[] };
+
+/** Unpacks a .bizsnap (a ZIP) into its files. Directories are dropped. */
+export function unpack(zip: Uint8Array): PackageFiles {
+  const out: PackageFiles = new Map();
+  for (const [path, data] of Object.entries(unzipSync(zip))) if (!path.endsWith("/")) out.set(path, data);
+  return out;
+}
+
+/** Packs files into a .bizsnap. Packages are already compressed, so they are stored as they are. */
+export function pack(files: PackageFiles | Record<string, Uint8Array>): Uint8Array {
+  const entries = files instanceof Map ? Object.fromEntries(files) : files;
+  const zippable: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
+  for (const [path, data] of Object.entries(entries).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    zippable[path] = [data, { level: /\.(graft|rootstock|zip|png|jpe?g|webp|woff2?)$/.test(path) ? 0 : 6 }];
+  }
+  return zipSync(zippable, { mtime: new Date("1980-01-01T00:00:00Z") });
+}
+
+/** "sha256-<hex>" of some bytes. */
+export async function sha256Digest(data: Uint8Array): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>));
+  return "sha256-" + [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Checks a whole package: bizsnap.json, and against it the graft.json and rootstock.json of every app it
+ * contains. The same checks run when a package is installed.
+ */
+export async function checkPackage(input: PackageFiles | Uint8Array): Promise<CheckResult> {
+  const files = input instanceof Uint8Array ? unpack(input) : input;
+  const issues: ManifestIssue[] = [];
+  const err = (path: string, code: string, message: string, hint?: string) =>
+    issues.push({ severity: "error", path, code, message, ...(hint ? { hint } : {}) });
+  const warn = (path: string, code: string, message: string, hint?: string) =>
+    issues.push({ severity: "warning", path, code, message, ...(hint ? { hint } : {}) });
+
+  const raw = files.get(MANIFEST_FILE);
+  if (!raw) {
+    err(MANIFEST_FILE, "missing-file", "the package has no bizsnap.json at its root");
+    return { ok: false, apps: [], issues };
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(strFromU8(raw));
+  } catch (e) {
+    err(MANIFEST_FILE, "json", "bizsnap.json is not valid JSON: " + (e as Error).message);
+    return { ok: false, apps: [], issues };
+  }
+  const own = validateManifest(json, { files: files.keys() });
+  issues.push(...own.issues);
+  if (!own.ok) return { ok: false, apps: [], issues };
+  const manifest = own.manifest;
+
+  const bound = new Set<string>([...(manifest.routes ?? []).map((r) => r.app), ...(manifest.widgets ?? []).map((w) => w.app)]);
+  const apps: CheckedApp[] = [];
+  for (const [i, app] of manifest.apps.entries()) {
+    const checked: CheckedApp = { id: app.id };
+    apps.push(checked);
+    if (app.graft) {
+      const inner = innerManifest(files.get(app.graft)!, "graft.json", app.graft, err);
+      if (inner) {
+        // Graft names package files by their URL path.
+        const r = validateGraftManifest(inner.manifest, { files: inner.paths.map((p) => "/" + p) });
+        for (const x of r.issues) issues.push({ ...x, path: `${app.graft}:${x.path}` });
+        if (inner.manifest.id !== app.id) err(`apps[${i}].graft`, "id-mismatch", `${app.graft} has id "${String(inner.manifest.id)}", not "${app.id}"`);
+        const routing = inner.manifest.routing;
+        if (bound.has(app.id) && !(isObj(routing) && routing.bindable === true)) {
+          err(`apps[${i}].graft`, "not-bindable", `app "${app.id}" is used by a route or a widget, but its graft.json does not say routing.bindable`, 'Add "routing": { "bindable": true } to its graft.json.');
+        }
+        checked.graft = { path: app.graft, manifest: inner.manifest };
+      }
+    }
+    if (app.rootstock) {
+      const inner = innerManifest(files.get(app.rootstock)!, "rootstock.json", app.rootstock, err);
+      if (inner) {
+        const r = validateRootstockManifest(inner.manifest);
+        for (const x of r.issues) issues.push({ severity: x.severity, path: `${app.rootstock}:${x.path}`, code: "rootstock", message: x.message });
+        if (inner.manifest.id !== app.id) err(`apps[${i}].rootstock`, "id-mismatch", `${app.rootstock} has id "${String(inner.manifest.id)}", not "${app.id}"`);
+        const auth = isObj(inner.manifest.auth) ? inner.manifest.auth : {};
+        const scopes = isObj(auth.scopes) ? Object.keys(auth.scopes) : [];
+        const requests = isObj(auth.requests) ? auth.requests : {};
+        const delegate = Array.isArray(requests.delegate) ? requests.delegate.filter((x): x is string => typeof x === "string") : [];
+        checked.rootstock = { path: app.rootstock, manifest: inner.manifest, scopes, delegate };
+      }
+    }
+    if (app.source) {
+      const data = files.get(app.source.path);
+      if (data && (await sha256Digest(data)) !== app.source.digest) err(`apps[${i}].source.digest`, "digest-mismatch", `the digest of ${app.source.path} is not ${app.source.digest}`);
+    }
+  }
+
+  // Delegated permissions against what the backends ask Rootstock for.
+  const ownIds = new Set(manifest.apps.map((a) => a.id));
+  const requested = new Set(apps.flatMap((a) => a.rootstock?.delegate ?? []));
+  for (const perm of Object.keys(manifest.delegated ?? {})) {
+    if (!requested.has(perm)) warn(`delegated.${perm}`, "not-requested", `no backend of the package asks for "${perm}" in auth.requests.delegate`, "A grant can only give what a backend asks for; add it to the backend's rootstock.json or remove it here.");
+  }
+  for (const perm of requested) {
+    const parsed = parsePermission(perm.split("#")[0]!);
+    const foreign = parsed && !(parsed.kind === "app" && ownIds.has(parsed.appId));
+    if (foreign && !(perm in (manifest.delegated ?? {}))) warn("delegated", "no-reason", `"${perm}" is asked for by a backend but has no reason in delegated`, "People are shown the reason when they are asked to allow it.");
+  }
+
+  // Exports and roles against the scopes the backends declare.
+  const scopesOf = new Map(apps.map((a) => [a.id, new Set(a.rootstock?.scopes ?? [])]));
+  (manifest.exports?.scopes ?? []).forEach((s, i) => {
+    const parsed = parsePermission(s);
+    if (parsed?.kind === "app" && !scopesOf.get(parsed.appId)?.has(parsed.scope)) err(`exports.scopes[${i}]`, "unknown-scope", `"${s}" is not declared in the auth.scopes of ${parsed.appId}`);
+  });
+  for (const [id, role] of Object.entries(manifest.roles ?? {})) {
+    role.permissions.forEach((s, i) => {
+      const parsed = parsePermission(s);
+      if (parsed?.kind === "app" && ownIds.has(parsed.appId) && parsed.scope !== "*" && !scopesOf.get(parsed.appId)?.has(parsed.scope)) {
+        warn(`roles.${id}.permissions[${i}]`, "unknown-scope", `"${s}" is not declared in the auth.scopes of ${parsed.appId}`);
+      }
+    });
+  }
+
+  const ok = !issues.some((x) => x.severity === "error");
+  return ok ? { ok, manifest, apps, issues } : { ok, manifest, apps, issues };
+}
+
+function innerManifest(zip: Uint8Array, name: string, path: string, err: (path: string, code: string, message: string) => void): { manifest: Record<string, unknown>; paths: string[] } | undefined {
+  let entries: Record<string, Uint8Array>;
+  try {
+    entries = unzipSync(zip);
+  } catch {
+    err(path, "zip", `${path} is not a ZIP file`);
+    return undefined;
+  }
+  const raw = entries[name];
+  if (!raw) {
+    err(path, "missing-file", `${path} has no ${name} at its root`);
+    return undefined;
+  }
+  try {
+    const manifest = JSON.parse(strFromU8(raw));
+    if (!isObj(manifest)) throw new Error("not an object");
+    return { manifest, paths: Object.keys(entries).filter((p) => !p.endsWith("/")) };
+  } catch (e) {
+    err(path, "json", `${name} in ${path} is not a JSON object: ${(e as Error).message}`);
+    return undefined;
+  }
+}
+
+/** The manifest as file content. */
+export function manifestFile(manifest: BizSnapManifest): Uint8Array {
+  return strToU8(JSON.stringify(manifest, null, 2) + "\n");
+}

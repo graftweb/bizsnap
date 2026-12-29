@@ -1,0 +1,30 @@
+{
+  "name": "@bizsnap/sdk",
+  "version": "0.0.0",
+  "description": "Contracts of the methods and events the BizSnap Shell offers to Mini Apps, and BizSnap permission helpers",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/graftweb/bizsnap.git",
+    "directory": "packages/sdk"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@graftweb/protocol": "^0.4.0"
+  }
+}

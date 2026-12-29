@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cdn.jsdelivr.net/npm/@bizsnap/manifest@0/schema/bizsnap.v1.json",
+  "title": "bizsnap.json",
+  "description": "The manifest of a BizSnap App package.",
+  "type": "object",
+  "required": [
+    "bizsnap",
+    "id",
+    "version",
+    "name",
+    "apps"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "bizsnap": {
+      "const": 1,
+      "description": "Manifest format version."
+    },
+    "id": {
+      "$ref": "#/$defs/appId",
+      "description": "The package id; every app id in the package starts with it and a dot."
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version of the package."
+    },
+    "name": {
+      "$ref": "#/$defs/localized"
+    },
+    "description": {
+      "$ref": "#/$defs/localized"
+    },
+    "icon": {
+      "type": "string",
+      "description": "Path of the icon in the package."
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bizsnap": {
+          "type": "string",
+          "description": "Semver range of the platform."
+        },
+        "designTokens": {
+          "type": "string",
+          "description": "Semver range of the design tokens."
+        },
+        "packages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Package ids this one depends on, with semver ranges."
+        }
+      }
+    },
+    "apps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/appId"
+          },
+          "graft": {
+            "type": "string",
+            "description": "Path of the app's front end (.graft)."
+          },
+          "rootstock": {
+            "type": "string",
+            "description": "Path of the app's backend (.rootstock)."
+          },
+          "source": {
+            "type": "object",
+            "required": [
+              "path",
+              "digest"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "digest": {
+                "type": "string",
+                "pattern": "^sha256-[0-9a-f]{64}$"
+              },
+              "build": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "app"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(?:/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?){1,4}$",
+            "description": "Shell path prefix bound to the app."
+          },
+          "app": {
+            "$ref": "#/$defs/appId"
+          },
+          "scope": {
+            "type": "string",
+            "description": "App route prefix that is bound; default /."
+          },
+          "title": {
+            "type": "boolean",
+            "description": "Mirror the app's document title; default true."
+          },
+          "hostParams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "widgets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "app",
+          "route",
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/localId"
+          },
+          "app": {
+            "$ref": "#/$defs/appId"
+          },
+          "route": {
+            "type": "string",
+            "pattern": "^/"
+          },
+          "title": {
+            "$ref": "#/$defs/localized"
+          },
+          "description": {
+            "$ref": "#/$defs/localized"
+          },
+          "size": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "default": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "min": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "max": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          },
+          "config": {
+            "type": "object",
+            "required": [
+              "schema"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/permission"
+            }
+          }
+        }
+      }
+    },
+    "shortcuts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "path"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/localId"
+          },
+          "title": {
+            "$ref": "#/$defs/localized"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^/"
+          },
+          "group": {
+            "$ref": "#/$defs/localized"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/permission"
+            }
+          }
+        }
+      }
+    },
+    "delegated": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/permission"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/localized"
+          }
+        }
+      }
+    },
+    "exports": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/permission"
+          }
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/localId"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "permissions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/localized"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/permission"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "appId": {
+      "type": "string",
+      "pattern": "^(?!.*--)[a-z0-9][a-z0-9.-]{1,126}[a-z0-9]$"
+    },
+    "localId": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$"
+    },
+    "permission": {
+      "type": "string",
+      "pattern": "^(app:(?!.*--)[a-z0-9][a-z0-9.-]{1,126}[a-z0-9]:([A-Za-z0-9][A-Za-z0-9._-]{0,127}|\\*)|host:([A-Za-z0-9][A-Za-z0-9._-]{0,127}|\\*))$"
+    },
+    "localized": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@bizsnap/manifest",
+  "version": "0.0.0",
+  "description": "The bizsnap.json manifest of BizSnap App packages: types, JSON Schema, checks, and reading and writing .bizsnap packages",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/graftweb/bizsnap.git",
+    "directory": "packages/manifest"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema/bizsnap.v1.json": "./schema/bizsnap.v1.json"
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@graftweb/protocol": "^0.4.0",
+    "@graftweb/rootstock-protocol": "^0.2.0",
+    "fflate": "^0.8.2"
+  }
+}

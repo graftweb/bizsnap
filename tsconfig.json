@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@bizsnap/manifest": [
+        "./packages/manifest/src/index.ts"
+      ],
+      "@bizsnap/sdk": [
+        "./packages/sdk/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/manifest/src",
+    "packages/manifest/test",
+    "packages/sdk/src",
+    "packages/sdk/test"
+  ]
+}
