@@ -36,7 +36,7 @@ curl -X POST localhost:8790/api/operator/tenants \
 
 ## 部署
 
-1. `wrangler d1 create bizsnap-host`，把 id 写进 `wrangler.jsonc`。
+1. `wrangler d1 create bizsnap-host`，把 id 写进 `wrangler.jsonc`；`wrangler r2 bucket create bizsnap-packages`。安装任务由 Durable Object `Installer`（每个租户一个）在 alarm 中执行，`wrangler.jsonc` 已经声明了它。
 2. 设置 `TENANT_MODE`、`BASE_DOMAIN`（SaaS）或 `PUBLIC_URL`（单租户）、`ROOTSTOCK_URL`、`ISSUER_BASE`。
 3. `wrangler secret put` 写入 `OPERATOR_KEY`、`ROOTSTOCK_OPERATOR_KEY`、`KEY_ENCRYPTION_KEY`。`KEY_ENCRYPTION_KEY` 用来封存各租户的签名私钥，丢失后所有租户都要重新登记，务必备份。
 4. `wrangler d1 migrations apply DB --remote`，然后 `wrangler deploy`。

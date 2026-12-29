@@ -8,6 +8,14 @@
     // (1) wrangler d1 create bizsnap-host, then put its id here.
     { "binding": "DB", "database_name": "bizsnap-host", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
+  "r2_buckets": [
+    // wrangler r2 bucket create bizsnap-packages
+    { "binding": "PACKAGES", "bucket_name": "bizsnap-packages" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "INSTALLER", "class_name": "Installer" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Installer"] }],
   "vars": {
     // "subdomain" (SaaS: <tenant>.<BASE_DOMAIN>), "single" (one company) or "header" (development).
     "TENANT_MODE": "header",

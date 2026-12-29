@@ -1,0 +1,221 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { bizsnapPackage, crm } from "./fixtures.js";
+import { createHarness } from "./harness.js";
+
+const PASSWORD = "correct horse battery";
+let h: ReturnType<typeof createHarness>;
+let root: string;
+
+beforeEach(async () => {
+  h = createHarness();
+  await h.createTenant();
+  root = (await h.login("root", PASSWORD)).cookie;
+});
+
+async function upload(zip: Uint8Array) {
+  return h.request("/api/admin/packages", { raw: zip, cookie: root });
+}
+
+async function install(id: string, body: Record<string, unknown>) {
+  const r = await h.request(`/api/admin/packages/${id}/install`, { body, cookie: root });
+  await h.settle();
+  const job = r.status === 202 ? await h.request(`/api/admin/jobs/${r.json.id}`, { cookie: root }) : r;
+  return { start: r, job: job.json };
+}
+
+describe("upload and plan", () => {
+  it("checks, stores and plans a package", async () => {
+    const r = await upload(crm());
+    expect(r.status).toBe(201);
+    expect(r.json).toMatchObject({ id: "acme.crm", version: "1.0.0" });
+    const plan = r.json.plan;
+    expect(plan.apps).toEqual([{ appId: "acme.crm.web", frontEnd: true, backEnd: true, change: "add" }]);
+    expect(plan.appPermissions.map((p: { permission: string }) => p.permission)).toEqual(["app:bizsnap.platform:notify.send"]);
+    expect(plan.needsApproval).toEqual([]);
+    expect(plan.delegated.map((p: { permission: string; reason: string; preTrustable: boolean }) => [p.permission, p.reason, p.preTrustable])).toEqual([
+      ["app:bizsnap.platform:notify.send", "Tell owners", true],
+      ["host:users.read", "Pick owners", true],
+    ]);
+    expect(plan.secrets).toEqual([{ appId: "acme.crm.web", name: "API_KEY", required: true, set: false }]);
+    expect(plan.resources).toEqual([{ appId: "acme.crm.web", binding: "DB", type: "sql" }]);
+    expect(plan.blocking).toEqual([]);
+  });
+
+  it("refuses the same version with other contents", async () => {
+    await upload(crm());
+    expect((await upload(crm())).status).toBe(201);
+    expect((await upload(crm("1.0.0", { code: "export default {}" }))).status).toBe(409);
+  });
+
+  it("refuses broken packages", async () => {
+    const r = await upload(new TextEncoder().encode("not a zip"));
+    expect(r.status).toBe(422);
+    expect(r.json.error.code).toBe("E_PACKAGE_INVALID");
+  });
+
+  it("needs an administrator for privileged application permissions", async () => {
+    const r = await upload(crm("1.0.0", { requests: { app: ["host:users.read", "app:bizsnap.platform:users.all", "app:acme.other.web:x"] } }));
+    expect(r.json.plan.needsApproval.map((p: { permission: string }) => p.permission)).toEqual(["host:users.read", "app:bizsnap.platform:users.all", "app:acme.other.web:x"]);
+  });
+});
+
+describe("install, upgrade, rollback, uninstall", () => {
+  beforeEach(async () => {
+    await upload(crm());
+  });
+
+  it("needs required secrets", async () => {
+    const { start } = await install("acme.crm", { version: "1.0.0" });
+    expect(start.status).toBe(422);
+    expect(start.json.error.detail.secrets).toEqual(["acme.crm.web API_KEY"]);
+  });
+
+  it("installs: grant, resources, deploy, catalog", async () => {
+    const { start, job } = await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } }, preTrusted: ["acme.crm.web host:users.read"], quotas: { "acme.crm.web": { DB: 1 << 30 } }, createRoles: ["crm.user"] });
+    expect(start.status).toBe(202);
+    expect(job.status).toBe("succeeded");
+    expect(job.steps.map((s: { name: string; status: string }) => `${s.name}:${s.status}`)).toEqual(["grant:done", "resources:done", "deploy:done", "catalog:done"]);
+
+    const app = h.rootstock.apps.get("acme.crm.web")!;
+    expect(app.secrets.has("API_KEY")).toBe(true);
+    expect(app.grant).toMatchObject({ app: [{ resource: "app:bizsnap.platform", access: ["notify.send"] }], delegate: [{ resource: "app:bizsnap.platform", access: ["notify.send"] }, { resource: "host:users.read", access: ["call"] }], offline: false });
+    expect(app.resources).toEqual([{ binding: "DB", granted: true, quota: 1 << 30 }]);
+    expect(app.active).toBeTruthy();
+
+    const pkgs = await h.request("/api/admin/packages", { cookie: root });
+    expect(pkgs.json.items[0].installed).toMatchObject({ version: "1.0.0", status: "installed" });
+    const roles = await h.request("/api/admin/roles", { cookie: root });
+    expect(roles.json.items.find((r: { id: string }) => r.id === "crm.user")).toMatchObject({ permissions: ["app:acme.crm.web:*"], source: { package: "acme.crm", role: "crm.user" } });
+
+    // The catalog: root sees everything; a member sees nothing until a role gives the app.
+    const cat = await h.request("/api/catalog", { cookie: root });
+    expect(cat.json.revision).toBe(1);
+    const p = cat.json.packages[0];
+    expect(p.apps[0]).toMatchObject({ appId: "acme.crm.web", version: "1.0.0", hasBackend: true });
+    expect(p.apps[0].contentHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(p.routes).toEqual([{ path: "/crm", app: "acme.crm.web" }]);
+    expect(p.widgets[0].id).toBe("pipeline");
+    expect(p.shortcuts[0].iconUrl).toBe("/api/catalog/packages/acme.crm/1.0.0/files/assets/icon.svg");
+    const graft = await h.app.fetch(new Request("http://localhost:8790" + p.apps[0].url, { headers: { cookie: root } }), h.env);
+    expect(graft.status).toBe(200);
+    expect((await graft.arrayBuffer()).byteLength).toBeGreaterThan(100);
+    const icon = await h.app.fetch(new Request("http://localhost:8790" + p.iconUrl, { headers: { cookie: root } }), h.env);
+    expect(await icon.text()).toContain("<svg");
+
+    await h.request("/api/admin/users", { body: { login: "bob", name: "Bob", password: "temporary-pass-1" }, cookie: root });
+    const first = await h.login("bob", "temporary-pass-1");
+    await h.request("/api/auth/password", { body: { current: "temporary-pass-1", next: "bobs-own-password" }, cookie: first.cookie });
+    const bob = (await h.login("bob", "bobs-own-password")).cookie;
+    expect((await h.request("/api/catalog", { cookie: bob })).json.packages).toEqual([]);
+
+    // The installed app now takes tokens, with the administrator's trust in the ceiling.
+    const tok = await h.request("/api/rootstock-token", { body: { azp: "acme.crm.web", target: "acme.crm.web" }, cookie: root });
+    expect(tok.status).toBe(200);
+    const perms = await h.request("/api/permissions?app=acme.crm.web", { cookie: root });
+    expect(perms.json.preTrusted).toEqual(["host:users.read"]);
+    expect(perms.json.granted).toEqual(["host:users.read"]);
+  });
+
+  it("upgrades, and rolls back", async () => {
+    await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
+    const firstActive = h.rootstock.apps.get("acme.crm.web")!.active;
+    const up = await upload(crm("1.1.0", { code: "export default { fetch() { return new Response('v2') } }", requests: { app: ["app:bizsnap.platform:notify.send", "app:bizsnap.platform:audit.write"], delegate: ["app:bizsnap.platform:notify.send", "host:users.read"] } }));
+    expect(up.json.plan.from).toBe("1.0.0");
+    expect(up.json.plan.apps[0].change).toBe("update");
+    expect(up.json.plan.appPermissions.filter((p: { new: boolean }) => p.new).map((p: { permission: string }) => p.permission)).toEqual(["app:bizsnap.platform:audit.write"]);
+    expect(up.json.plan.secrets[0].set).toBe(true);
+
+    const { job } = await install("acme.crm", { version: "1.1.0" });
+    expect(job.kind).toBe("upgrade");
+    expect(job.status).toBe("succeeded");
+    const secondActive = h.rootstock.apps.get("acme.crm.web")!.active;
+    expect(secondActive).not.toBe(firstActive);
+    expect((await h.request("/api/catalog", { cookie: root })).json.packages[0].version).toBe("1.1.0");
+
+    const older = await h.request("/api/admin/packages/acme.crm/install", { body: { version: "1.0.0" }, cookie: root });
+    expect(older.status).toBe(400);
+
+    const rb = await h.request("/api/admin/packages/acme.crm/rollback", { body: { version: "1.0.0" }, cookie: root });
+    expect(rb.status).toBe(202);
+    await h.settle();
+    const rj = (await h.request(`/api/admin/jobs/${rb.json.id}`, { cookie: root })).json;
+    expect(rj.status).toBe("succeeded");
+    expect(rj.steps.map((s: { name: string }) => s.name)).toEqual(["grant", "resources", "rollback", "catalog"]);
+    const a = h.rootstock.apps.get("acme.crm.web")!;
+    expect(a.deployments.find((d) => d.id === a.active)!.digest).toBe(a.deployments.find((d) => d.id === firstActive)!.digest);
+    expect((await h.request("/api/catalog", { cookie: root })).json.packages[0].version).toBe("1.0.0");
+  });
+
+  it("puts things back when a deployment fails", async () => {
+    await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
+    const active = h.rootstock.apps.get("acme.crm.web")!.active;
+    const grantBefore = h.rootstock.apps.get("acme.crm.web")!.grant!.revision;
+    await upload(crm("1.2.0", { code: "export default {}" }));
+    h.rootstock.failing.add("acme.crm.web");
+    const { job } = await install("acme.crm", { version: "1.2.0" });
+    expect(job.status).toBe("compensated");
+    expect(job.steps.find((s: { name: string }) => s.name === "deploy").error.code).toBe("E_DEPLOY_FAILED");
+    expect(job.steps.at(-1)).toMatchObject({ name: "undo", appId: "acme.crm.web", status: "done" });
+    const a = h.rootstock.apps.get("acme.crm.web")!;
+    expect(a.active).toBe(active);
+    expect(a.grant!.revision).toBeGreaterThan(grantBefore);
+    const pkgs = await h.request("/api/admin/packages", { cookie: root });
+    expect(pkgs.json.items[0].installed).toMatchObject({ version: "1.0.0", status: "installed" });
+  });
+
+  it("removes a new install that fails", async () => {
+    h.rootstock.failing.add("acme.crm.web");
+    const { job } = await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
+    expect(job.status).toBe("compensated");
+    expect(h.rootstock.apps.get("acme.crm.web")!.grant).toBeUndefined();
+    expect((await h.request("/api/admin/packages", { cookie: root })).json.items[0].installed).toBeUndefined();
+  });
+
+  it("uninstalls", async () => {
+    await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
+    const r = await h.request("/api/admin/packages/acme.crm?purge=true", { method: "DELETE", cookie: root });
+    expect(r.status).toBe(202);
+    await h.settle();
+    const j = (await h.request(`/api/admin/jobs/${r.json.id}`, { cookie: root })).json;
+    expect(j.status).toBe("succeeded");
+    expect(h.rootstock.apps.get("acme.crm.web")!.active).toBeNull();
+    expect(h.rootstock.last(/\/v1\/apps\/acme.crm.web\/data$/)!.method).toBe("DELETE");
+    const cat = await h.request("/api/catalog", { cookie: root });
+    expect(cat.json).toEqual({ revision: 2, packages: [] });
+  });
+
+  it("runs one job at a time", async () => {
+    await h.env.DB.prepare("INSERT INTO jobs (tenant_id, id, package_id, version, kind, status, started_at, updated_at) VALUES ('acme', 'x', 'acme.crm', '1.0.0', 'install', 'running', ?, ?)").bind(Date.now(), Date.now()).run();
+    const r = await h.request("/api/admin/packages/acme.crm/install", { body: { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } }, cookie: root });
+    expect(r.status).toBe(409);
+  });
+});
+
+describe("dependencies", () => {
+  it("blocks a package whose dependency is missing, and opens exported scopes once it is there", async () => {
+    const reports = () =>
+      bizsnapPackage({
+        id: "acme.reports",
+        version: "1.0.0",
+        name: "Reports",
+        requires: { packages: { "acme.crm": "^1.0.0" } },
+        apps: [{ id: "acme.reports.web", requests: { app: ["app:acme.crm.web:deals.read", "app:acme.crm.web:deals.write"] } }],
+        routes: [{ path: "/reports", app: "acme.reports.web" }],
+      });
+    const r = await upload(reports());
+    expect(r.json.plan.blocking).toEqual(["needs acme.crm ^1.0.0, which is not installed"]);
+    await upload(crm());
+    await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
+    const plan = (await h.request("/api/admin/packages/acme.reports/plan?version=1.0.0", { cookie: root })).json;
+    expect(plan.blocking).toEqual([]);
+    expect(plan.appPermissions.map((p: { permission: string }) => p.permission)).toEqual(["app:acme.crm.web:deals.read"]);
+    expect(plan.needsApproval.map((p: { permission: string }) => p.permission)).toEqual(["app:acme.crm.web:deals.write"]);
+  });
+
+  it("refuses routes another package binds", async () => {
+    await upload(crm());
+    await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
+    const other = bizsnapPackage({ id: "beta.crm", version: "1.0.0", name: "Other", apps: [{ id: "beta.crm.web" }], routes: [{ path: "/crm/x", app: "beta.crm.web" }] });
+    expect((await upload(other)).json.plan.blocking).toEqual(["route /crm/x overlaps a route of acme.crm"]);
+  });
+});

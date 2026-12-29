@@ -1,6 +1,10 @@
 /** The bindings and variables of the host Worker. */
 export interface Env {
   DB: D1Database;
+  /** Uploaded packages, and the front ends and static files taken out of them. */
+  PACKAGES: R2Bucket;
+  /** One object per tenant that runs install jobs (alarms); without it jobs run after the response. */
+  INSTALLER?: DurableObjectNamespace;
   /** "subdomain": the tenant is the first label of <tenant>.<BASE_DOMAIN>; "single": always DEFAULT_TENANT; "header": X-BizSnap-Tenant or DEFAULT_TENANT (development). */
   TENANT_MODE: "subdomain" | "single" | "header";
   BASE_DOMAIN?: string;

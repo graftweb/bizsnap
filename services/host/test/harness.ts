@@ -1,6 +1,7 @@
 import { createApp } from "../src/app.js";
 import type { Env } from "../src/env.js";
 import { createD1 } from "./d1.js";
+import { createR2 } from "./r2.js";
 import { createRootstockStub } from "./rootstock-stub.js";
 
 export const ORIGIN = "http://localhost:8790";
@@ -9,6 +10,7 @@ export function createHarness() {
   const rootstock = createRootstockStub();
   const env: Env = {
     DB: createD1(),
+    PACKAGES: createR2(),
     TENANT_MODE: "header",
     DEFAULT_TENANT: "acme",
     ROOTSTOCK_URL: "https://rs.test",
@@ -20,14 +22,20 @@ export function createHarness() {
     ROOTSTOCK: rootstock.fetcher,
   };
   const app = createApp();
+  /** Background work (install jobs) of every request, to await in tests. */
+  const pending: Promise<unknown>[] = [];
+  const settle = async () => {
+    while (pending.length) await pending.shift();
+  };
 
-  async function request(path: string, o: { method?: string; body?: unknown; cookie?: string; origin?: string | null; headers?: Record<string, string> } = {}) {
+  async function request(path: string, o: { method?: string; body?: unknown; raw?: Uint8Array; cookie?: string; origin?: string | null; headers?: Record<string, string> } = {}) {
     const headers = new Headers(o.headers);
     if (o.body !== undefined) headers.set("content-type", "application/json");
+    if (o.raw !== undefined) headers.set("content-type", "application/octet-stream");
     if (o.cookie) headers.set("cookie", o.cookie);
-    const method = o.method ?? (o.body !== undefined ? "POST" : "GET");
+    const method = o.method ?? (o.body !== undefined || o.raw !== undefined ? "POST" : "GET");
     if (o.origin !== null && method !== "GET") headers.set("origin", o.origin ?? ORIGIN);
-    const res = await app.fetch(new Request(ORIGIN + path, { method, headers, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) }), env, { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext);
+    const res = await app.fetch(new Request(ORIGIN + path, { method, headers, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : o.raw !== undefined ? { body: o.raw as Uint8Array<ArrayBuffer> } : {}) }), env, { waitUntil: (p: Promise<unknown>) => pending.push(p), passThroughOnException() {}, props: {} } as unknown as ExecutionContext);
     const text = await res.text();
     let json: any;
     try {
@@ -54,5 +62,5 @@ export function createHarness() {
       .run();
   }
 
-  return { env, app, rootstock, request, createTenant, login, installApp };
+  return { env, app, rootstock, request, createTenant, login, installApp, settle };
 }

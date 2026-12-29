@@ -3,6 +3,7 @@ import type { Env } from "./env.js";
 
 export type { Env } from "./env.js";
 export type { BizSnapClaims } from "./claims.js";
+export { Installer } from "./installer-object.js";
 
 const app = createApp();
 
