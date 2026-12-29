@@ -27,16 +27,18 @@
 
 **前端**：`useRemote("host", User).me()` 返回当前用户的显示信息（`id`、`name`、`locale`、`timeZone`、`roles`、`tenant`），不含任何凭据。前端拿到的信息只用于显示，不用于授权判断。
 
-**后端**：每个请求的 `ctx.principal` 由网关根据 Host 签发的断言计算，App 不能伪造：
+**后端**：每个请求的 `ctx.principal` 由网关根据 Host 签发的断言计算，App 不能伪造：`userId`（当前用户）、`appId`（发起调用的 App）、`scopes`（最终生效的 scope）、`claims`（Host 写入的用户信息）。不得从请求参数中读取用户 id。
+
+用 `@bizsnap/server-sdk` 的 `claimsOf(ctx)` 读取 claims（已校验类型；没有用户或不是 BizSnap 的 claims 时为 `undefined`）：
 
 | 字段 | 含义 |
 |---|---|
-| `principal.userId` | 当前用户 |
-| `principal.claims.roles` | 用户的 BizSnap 角色 |
-| `principal.claims.orgId`、`deptIds` | 所属租户与部门 |
-| `principal.claims.locale`、`tz` | 语言与时区 |
+| `name` | 用户显示名 |
+| `roles` | BizSnap 角色 id（`hasRole(ctx, ...)` 判断）；访问控制应优先用 scope，角色只用于更细的业务规则 |
+| `locale`、`tz` | 语言（BCP 47）与时区（IANA） |
+| `orgUnits` | 所属组织单元，用于行级过滤 |
 
-claims 的类型与校验由 `@bizsnap/server-sdk` 提供〔待定〕。行级数据权限由 App 自己在查询中用 claims 过滤（如按 `deptIds`）。
+行级数据权限由 App 自己在 SQL 中用 claims 过滤，例如只返回 `org_unit IS NULL OR org_unit IN (claims.orgUnits)` 的行（见 [`templates/backend`](../../templates/backend)）。
 
 ## 3. 权限
 
@@ -44,27 +46,36 @@ BizSnap 有三类权限：
 
 | 类型 | 形式 | 谁决定 |
 |---|---|---|
-| 功能权限 | `app:<app id>:<scope>`，在 `rootstock.json` 中声明 | 管理员把 scope 映射到角色（`bizsnap.json` 的 `roles` 为建议） |
-| 用户委托权限 | App 以用户身份调用其他 App 或平台服务 | 用户在 Host 绘制的弹窗中同意，或管理员预先信任 |
+| 功能权限 | `app:<app id>:<scope>`，在 `rootstock.json` 的 `auth.scopes` 中声明 | 管理员把 scope 映射到角色（`bizsnap.json` 的 `roles` 为建议） |
+| 用户委托权限 | App 以用户身份调用其他 App、平台服务或 Host（`rootstock.json` 的 `auth.requests.delegate`） | 用户在 Host 绘制的弹窗中同意，或管理员预先信任 |
 | 公开接口 | `bizsnap.json` 的 `exports.scopes` | 只有导出的 scope 能被其他包的 App 申请 |
 
-- 平台的敏感 scope（如通知、审计）不会被自动信任，必须在 `bizsnap.json` 的 `delegated` 中写明理由（安装界面展示给管理员）。
+- 同一个包内的 App 互相调用不需要委托权限，由角色决定。
+- 平台的敏感 scope（通知、审计、用户目录等）不会被自动信任，必须在 `bizsnap.json` 的 `delegated` 中写明理由（安装界面展示给管理员，弹窗展示给用户）。
 - **前端**：`Perm.check([...])` 只查询，不询问；`Perm.request([...], { reason })` 由 Host 弹窗询问用户（调用时设 `timeoutMs: 0`）；`Perm` 的 `changed` 事件在用户允许或撤销后到达。
-- **后端**：发现缺少委托权限时返回 `403`，错误码 `BIZSNAP_PERMISSION_REQUIRED`，响应体列出需要的权限；前端 SDK 据此调用 `Perm.request` 并重试一次。后端用 `@bizsnap/server-sdk` 的辅助函数生成该响应〔待定〕；响应体类型见 [`@bizsnap/sdk`](../../packages/sdk/src/permissions.ts) 的 `PermissionRequiredBody`。
+- **后端**：缺少用户委托权限时返回 `403`，错误码 `BIZSNAP_PERMISSION_REQUIRED`，响应体列出权限全名（如 `app:bizsnap.platform:notify.send`）。Shell 的 `rootstock.fetch` 代理看到它后弹窗询问用户，同意后重试一次。因此前端对可能触发询问的调用应不设超时（`backend(app, { timeoutMs: 0 })`）。
+  - 平台 App 与 Host 在缺少权限时自己返回该响应；`@bizsnap/server-sdk` 的调用会抛出 `PermissionRequiredError`，路由返回它的 `toResponse()` 即可原样透传。
+  - 已知缺少时直接返回 `needDelegation([...])`。
+  - 调用其他 App 收到 Rootstock 的 `E_FORBIDDEN`（`detail.missing` 为对方的本地 scope 名）时，用 `fromRootstock(appId, res)` 转成全名的权限请求。
+  - `E_SCOPE_NOT_GRANTED` 表示管理员的 grant 中没有这项权限，弹窗无法解决，不要转换，应记录日志并返回错误。
+  - 会重试，所以只能在**修改数据之前**要求权限，否则重试会重复修改。修改之后的通知、审计用 `ctx.waitUntil` 发送，失败只记日志。
 - 不得绘制自己的授权或登录弹窗。
 
 ## 4. 平台服务：通知、审计、用户目录
 
-由平台 App `bizsnap.platform` 提供，后端通过 `@bizsnap/server-sdk` 调用〔待定：以该包的类型定义为准〕：
+后端通过 `@bizsnap/server-sdk` 调用（接口文档见 [`platform/bizsnap-platform`](../../platform/bizsnap-platform) 与 [Host API](../../services/host/API.md)）：
 
 | 能力 | 用法 | 所需权限 |
 |---|---|---|
-| 通知 | `platform(env).notify({ to, title, body?, path? })` | `app:bizsnap.platform:notify.send`（委托） |
-| 业务审计 | `platform(env).audit({ action, target?, data? })`；只追加，操作人由网关写入 | `app:bizsnap.platform:audit.write`（委托） |
-| 用户目录 | `platform(env).users.search(query)` | 〔待定〕 |
+| 通知 | `platform(env).notify({ to, title, body?, path?, level?, dedupKey? })`：`to` 为用户 id（≤ 100），`path` 为 Shell 路径（如 `/crm/deals/42`）；同一 `dedupKey` 对同一收件人只发一次 | `app:bizsnap.platform:notify.send`（委托） |
+| 业务审计 | `platform(env).audit({ action, target?, data? })`：只追加；执行者、App、调用链与时间由平台根据 principal 填写 | `app:bizsnap.platform:audit.write`（委托；安装时对每个 App 预先信任，不弹窗） |
+| 用户目录 | `directory(env).search(q, { limit })`、`get(id)`、`byIds(ids)`、`orgUnits()`（经 Host） | `host:users.read`、`host:org.read`（委托） |
 
+- 默认以当前用户身份调用；定时任务、队列等没有用户的场景用 `platform(env, { as: "app" })` / `directory(env, { as: "app" })`，以 App 自身身份调用：需在 `rootstock.json` 的 `auth.requests.app` 中申请（平台的 `notify.send`、`audit.write` 安装时自动授予）。
+- 平台或 Host 的其他错误抛出 `BizSnapError`（`code`、`status`）。
 - 通知应在变更发生的后端发送；前端只订阅 `Notify` 的 `received` 事件刷新相关数据，展示由 Shell 负责。
-- 审计的 `action` 用 `<对象>.<动作>`（如 `deal.approve`），`data` 不超过 8 KiB，不得包含密码、令牌等敏感值。前端 `Audit.log` 仅用于纯前端操作（如导出）。
+- 审计的 `action` 用 `<对象>.<动作>`（如 `deal.move`），`data` 不超过 8 KiB，不得包含密码、令牌等敏感值。前端 `Audit.log` 仅用于纯前端操作（如导出）。
+- 示例：[`templates/backend`](../../templates/backend)、[`examples/crm`](../../examples/crm)。
 
 ## 5. 跨 App 导航与调用
 
