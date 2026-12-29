@@ -36,6 +36,7 @@ npm run smoke -- --env prod              # 建测试租户 → 登录 → 安装
 | `rootstockService` | `BIZSNAP_ROOTSTOCK_SERVICE` | Rootstock 与 Host 在同一账户时必填：Rootstock 的 Worker 名，作为服务绑定 `ROOTSTOCK`（见“Host 与 Rootstock 在同一 Cloudflare 账户时”） |
 | `issuerBase` | `BIZSNAP_ISSUER_BASE` | SaaS 为 `https://<baseDomain>`，单租户为 `publicUrl`；登记租户后不要再改 |
 | `graftRuntimeOrigin` | `BIZSNAP_GRAFT_RUNTIME_ORIGIN` | 缺省 `https://{app}.graftrun.top`；同时写入 Worker 的 `GRAFT_RUNTIME_ORIGIN` 和构建 Shell 时的 `VITE_GRAFT_RUNTIME` |
+| `placement` | `BIZSNAP_PLACEMENT` | `smart` 或 `off`；名为 `prod`、`production` 的部署缺省 `smart`，其他缺省 `off`。`smart` 即 Worker 的 Smart Placement：Cloudflare 观察一段时间后，若在 D1 和 Rootstock 附近运行更快，就把 Worker 放到那里 |
 | `vars` | `BIZSNAP_VARS`（JSON） | 额外的 Worker 变量 |
 
 脚本根据 `wrangler.jsonc` 生成 `services/host/wrangler.deploy-<名字>.json`（不入库），填入资源名、D1 id、变量和路由，之后的 wrangler 命令都用它；Durable Object 的迁移随部署执行。
@@ -236,7 +237,7 @@ npm run backup -- --env prod --download   # 另外下载全部 R2 对象并核�
 - 业务数据都在 Rootstock 中，按 Rootstock 的运维文档备份。
 - 日志：`npx wrangler tail <Worker 名>`。未处理的异常会带上 requestId 打印，与错误响应中的 `requestId` 对应。
 - 安全机制与建议的 Cloudflare 规则见 [SECURITY.md](SECURITY.md)。
-- 延迟：每个响应带 `Server-Timing: app;dur=<ms>`，即请求在 Worker 中花的时间（含 D1 和 Rootstock），与网络时间分开。`BENCH_PASSWORD=… npm run bench -- --url https://<租户>.<BASE_DOMAIN> --login <管理员>` 对 Shell 启动时的几个请求（会话、目录、令牌）各测若干次，给出中位数、p90 和 Worker 内的时间；header 模式的部署加 `--tenant <id>`。D1 只在主库所在地区执行查询，Worker 离它越远，每次往返越慢。所以带会话 cookie 的请求在一次往返中读出租户、会话、用户和角色，目录和令牌的查询也各合并成一次。D1 位置离用户较远时，可以考虑 Worker 的 Smart Placement 或 D1 的读副本。
+- 延迟：每个响应带 `Server-Timing: app;dur=<ms>`，即请求在 Worker 中花的时间（含 D1 和 Rootstock），与网络时间分开。`BENCH_PASSWORD=… npm run bench -- --url https://<租户>.<BASE_DOMAIN> --login <管理员>` 对 Shell 启动时的几个请求（会话、目录、令牌）各测若干次，给出中位数、p90 和 Worker 内的时间；header 模式的部署加 `--tenant <id>`。D1 只在主库所在地区执行查询，Worker 离它越远，每次往返越慢。所以带会话 cookie 的请求在一次往返中读出租户、会话、用户和角色，目录和令牌的查询也各合并成一次。D1 位置离用户较远时，正式部署缺省开启的 Smart Placement（配置项 `placement`）会把 Worker 移到离 D1 和 Rootstock 更近的地方；它需要一定流量和时间才生效，响应头 `cf-placement` 显示是否已移动（`remote-…`）。也可以考虑 D1 的读副本。
 
 ## 10. 正式环境：bizsnap.top
 
