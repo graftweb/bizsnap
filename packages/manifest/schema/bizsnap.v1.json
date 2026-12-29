@@ -297,6 +297,25 @@
         }
       }
     },
+    "scopes": {
+      "description": "Descriptions of the package's own scopes (app:<appId>:<scope>) shown to administrators, in their language.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/permission"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "$ref": "#/$defs/localized"
+          }
+        }
+      }
+    },
     "exports": {
       "type": "object",
       "additionalProperties": false,

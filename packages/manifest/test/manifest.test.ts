@@ -83,6 +83,15 @@ describe("validateManifest", () => {
     expect(codes(m)).not.toContain("undeclared-dependency");
   });
 
+  it("describes its own scopes, in people's languages", () => {
+    const m = base();
+    m.scopes = { "app:acme.crm.web:deals.read": { description: { "zh-CN": "查看商机", en: "Read deals" } } };
+    expect(validateManifest(m).issues).toEqual([]);
+    m.scopes = { "app:acme.other.web:x": { description: "X" }, "app:acme.crm.web:*": { description: "All" } };
+    expect(codes(m)).toEqual(["foreign-scope", "permission"]);
+    expect(validateManifest({ ...base(), scopes: { "app:acme.crm.web:deals.read": {} } }).ok).toBe(false);
+  });
+
   it("checks that named files exist", () => {
     const r = validateManifest(base(), { files: ["bizsnap.json"] });
     expect(r.issues.filter((i) => i.code === "missing-file").map((i) => i.path)).toEqual(["apps[0].graft", "apps[0].rootstock"]);

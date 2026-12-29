@@ -58,4 +58,6 @@ test("audit, tenant, defaults and diagnostics", async ({ page }) => {
   await open(page, "diagnostics");
   await page.getByLabel(/^(应用|App)$/).selectOption("bizsnap.platform");
   await expect(page.getByText("active").first()).toBeVisible();
+  // Usage is a table of the app's resources, not raw JSON.
+  await expect(page.getByRole("columnheader", { name: /资源|Resource/ })).toBeVisible();
 });

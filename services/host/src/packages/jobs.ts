@@ -440,7 +440,9 @@ async function writeCatalog(r: Run): Promise<void> {
     const v = apps[a.id] ?? {};
     if (v.graft) writes.push(stmt(db, "INSERT INTO catalog_apps (tenant_id, app_id, package_id, version, content_hash, r2_key) VALUES (?, ?, ?, ?, ?, ?)", t, a.id, m.id, v.graft.version, v.graft.contentHash, v.graft.key));
     const g = grantFor(r.plan, a.id, approved);
-    const scopes = a.rootstock?.manifest.auth && typeof a.rootstock.manifest.auth === "object" ? ((a.rootstock.manifest.auth as { scopes?: unknown }).scopes ?? {}) : {};
+    const declared = a.rootstock?.manifest.auth && typeof a.rootstock.manifest.auth === "object" ? ((a.rootstock.manifest.auth as { scopes?: Record<string, object> }).scopes ?? {}) : {};
+    // The package's descriptions, in people's languages, over those of rootstock.json.
+    const scopes = Object.fromEntries(Object.entries(declared).map(([name, d]) => [name, m.scopes?.[`app:${a.id}:${name}`] ? { ...d, description: m.scopes[`app:${a.id}:${name}`]!.description } : d]));
     const reasons = Object.fromEntries(g.delegate.flatMap((p) => (m.delegated?.[p] ? [[p, m.delegated[p]!.reason]] : [])));
     writes.push(
       stmt(
@@ -470,7 +472,7 @@ async function writeCatalog(r: Run): Promise<void> {
   const now = Date.now();
   writes.push(stmt(db, "UPDATE installs SET version = ?, status = 'installed', updated_at = ? WHERE tenant_id = ? AND package_id = ?", m.version, now, t, m.id));
   writes.push(stmt(db, "UPDATE tenants SET catalog_revision = catalog_revision + 1 WHERE id = ?", t));
-  writes.push(stmt(db, "INSERT INTO audit (tenant_id, at, action, actor_type, actor_id, target, data) VALUES (?, ?, ?, 'user', ?, ?, ?)", t, now, "package." + r.job.kind, r.job.started_by, JSON.stringify({ type: "package", id: m.id, label: m.version }), JSON.stringify({ version: m.version, from: r.job.from_version, preTrusted: r.input.preTrusted, approved: r.input.approve })));
+  writes.push(stmt(db, "INSERT INTO audit (tenant_id, at, action, actor_type, actor_id, actor_name, target, data) VALUES (?, ?, ?, 'user', ?, (SELECT name FROM users WHERE tenant_id = ? AND id = ?), ?, ?)", t, now, "package." + r.job.kind, r.job.started_by, t, r.job.started_by, JSON.stringify({ type: "package", id: m.id, label: m.version }), JSON.stringify({ version: m.version, from: r.job.from_version, preTrusted: r.input.preTrusted, approved: r.input.approve })));
   await db.batch(writes);
   await catalogChanged(r.env, t);
 }

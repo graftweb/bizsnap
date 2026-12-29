@@ -212,6 +212,36 @@ describe("install, upgrade, rollback, uninstall", () => {
     expect(h.rootstock.apps.get("acme.crm.web")!.grant).toMatchObject({ app: [{ resource: "host:users.read", access: ["call"] }] });
   });
 
+  it("names who ran a job in the audit, and shows the package's scope descriptions", async () => {
+    await upload(
+      bizsnapPackage({
+        id: "acme.notes",
+        version: "1.0.0",
+        name: "Notes",
+        apps: [{ id: "acme.notes.web", scopes: { "notes.read": { description: "Read notes" }, "notes.write": { description: "Write notes" } } }],
+        scopes: { "app:acme.notes.web:notes.read": { description: { "zh-CN": "查看笔记", en: "Read notes" } } },
+      }),
+    );
+    expect((await install("acme.notes", { version: "1.0.0" })).job.status).toBe("succeeded");
+    const row = await h.env.DB.prepare("SELECT actor_id, actor_name FROM audit WHERE tenant_id = 'acme' AND action = 'package.install'").first<{ actor_id: string; actor_name: string }>();
+    expect(row!.actor_name).toBe("Root");
+    const perms = (await h.request("/api/admin/permissions", { cookie: root })).json.items as { permission: string; description?: unknown }[];
+    expect(perms.find((p) => p.permission === "app:acme.notes.web:notes.read")!.description).toEqual({ "zh-CN": "查看笔记", en: "Read notes" });
+    expect(perms.find((p) => p.permission === "app:acme.notes.web:notes.write")!.description).toBe("Write notes");
+  });
+
+  it("rolls back with the pre-trust as it is now, for what the older version asks", async () => {
+    await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } }, preTrusted: ["acme.crm.web host:users.read"] });
+    await upload(crm("1.1.0", { requests: { app: ["app:bizsnap.platform:notify.send"], delegate: ["app:bizsnap.platform:notify.send", "host:users.read", "host:org.read"] } }));
+    await install("acme.crm", { version: "1.1.0", preTrusted: ["acme.crm.web host:users.read"] });
+    const put = await h.request("/api/admin/packages/acme.crm/delegated", { method: "PUT", body: { preTrusted: ["acme.crm.web app:bizsnap.platform:notify.send", "acme.crm.web host:org.read"] }, cookie: root });
+    expect(put.status).toBe(204);
+    const rb = await h.request("/api/admin/packages/acme.crm/rollback", { body: { version: "1.0.0" }, cookie: root });
+    await h.settle();
+    expect((await h.request(`/api/admin/jobs/${rb.json.id}`, { cookie: root })).json.status).toBe("succeeded");
+    expect((await h.request("/api/permissions?app=acme.crm.web", { cookie: root })).json.preTrusted).toEqual(["app:bizsnap.platform:notify.send"]);
+  });
+
   it("puts things back when a deployment fails", async () => {
     await install("acme.crm", { version: "1.0.0", secrets: { "acme.crm.web": { API_KEY: "k" } } });
     const active = h.rootstock.apps.get("acme.crm.web")!.active;

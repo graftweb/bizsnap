@@ -9,6 +9,8 @@ import { mainApp, signIn } from "../e2e/helpers";
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const template = root + "templates/fullstack";
 let file = "";
+let next = "";
+let first = "";
 
 test.beforeAll(() => {
   // The fullstack template, built by npm run build, packed as the administrator would get it. The package gets a
@@ -17,10 +19,15 @@ test.beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), "bizsnap-e2e-"));
   for (const d of ["apps", "backends", "assets"]) if (existsSync(join(template, d))) cpSync(join(template, d), join(dir, d), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(template, "bizsnap.json"), "utf8"));
-  manifest.version = `0.2.${Date.now()}`;
-  writeFileSync(join(dir, "bizsnap.json"), JSON.stringify(manifest));
-  file = join(dir, "inventory.bizsnap");
-  execFileSync("node", [root + "packages/cli/dist/bin.js", "pack", dir, "-o", file], { cwd: root, stdio: "inherit" });
+  const stamp = Date.now();
+  first = `0.2.${stamp}`;
+  const pack = (version: string, name: string) => {
+    writeFileSync(join(dir, "bizsnap.json"), JSON.stringify({ ...manifest, version }));
+    execFileSync("node", [root + "packages/cli/dist/bin.js", "pack", dir, "-o", join(dir, name)], { cwd: root, stdio: "inherit" });
+    return join(dir, name);
+  };
+  file = pack(first, "inventory.bizsnap");
+  next = pack(`0.2.${stamp + 1}`, "inventory-next.bizsnap");
 });
 
 test("an administrator installs a package and opens it in the Shell", async ({ page }) => {
@@ -44,4 +51,22 @@ test("an administrator installs a package and opens it in the Shell", async ({ p
   await expect(page).toHaveURL(/\/inventory/);
   // The app's front end, synced into this browser from the catalog, talks to its backend on Rootstock.
   await expect(mainApp(page).locator("body")).toContainText(/库存|Inventory|Items/, { timeout: 60_000 });
+});
+
+test("an administrator upgrades, and rolls back after confirming", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "admin", "bizsnap-admin");
+  await page.goto("/admin/packages");
+  await page.getByTestId("package-file").setInputFiles(next);
+  await expect(page.getByTestId("install-plan")).toBeVisible();
+  await page.getByTestId("install-submit").click();
+  await expect(page.getByTestId("install-job")).toHaveAttribute("data-status", "succeeded", { timeout: 120_000 });
+
+  await page.goto("/admin/packages/example.inventory");
+  await page.getByText(first, { exact: true }).locator("..").getByRole("button", { name: /回滚到此版本|Roll back to this version/ }).click();
+  // Nothing starts before the administrator confirms.
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(first);
+  await dialog.getByRole("button", { name: /回滚到此版本|Roll back to this version/ }).click();
+  await expect(page.getByTestId("install-job")).toHaveAttribute("data-status", "succeeded", { timeout: 120_000 });
 });

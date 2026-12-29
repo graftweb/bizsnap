@@ -27,6 +27,11 @@ export interface BizSnapManifest {
   shortcuts?: ShortcutDecl[];
   /** Permissions the package's apps use on behalf of users, with the reason shown when they are asked for. */
   delegated?: Record<Permission, DelegatedDecl>;
+  /**
+   * Descriptions of the package's own scopes ("app:<appId>:<scope>") shown to administrators, such as when they
+   * edit roles, in their language. A scope without one shows the description in its rootstock.json.
+   */
+  scopes?: Record<Permission, ScopeDecl>;
   /** Scopes of the package's apps that apps of other packages may be granted: its public interface. */
   exports?: ExportsDecl;
   /** Suggested roles: permissions an administrator may map to BizSnap roles at install. */
@@ -109,6 +114,10 @@ export interface ShortcutDecl {
 
 export interface DelegatedDecl {
   reason: Localized;
+}
+
+export interface ScopeDecl {
+  description: Localized;
 }
 
 export interface ExportsDecl {
