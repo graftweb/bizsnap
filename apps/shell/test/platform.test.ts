@@ -53,6 +53,13 @@ describe("PlatformPrefs", () => {
     expect(p.pinned).toEqual(["crm/deals"]);
   });
 
+  it("takes a published theme where the user has chosen none", async () => {
+    const { backend } = fakePlatform({}, { theme: "dark", dashboard: { items: [] } });
+    expect((await new PlatformPrefs(backend).load()).theme).toBe("dark");
+    const own = fakePlatform({ theme: "light" }, { theme: "dark" });
+    expect((await new PlatformPrefs(own.backend).load()).theme).toBe("light");
+  });
+
   it("writes only the keys that changed, with their revision", async () => {
     const { backend, puts } = fakePlatform({ theme: "dark", sidebar: { pinned: [] } });
     const prefs = new PlatformPrefs(backend);

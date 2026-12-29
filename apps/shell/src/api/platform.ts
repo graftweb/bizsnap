@@ -92,7 +92,7 @@ export class PlatformPrefs {
     }
     // What the administrator set up for the user's roles (else the tenant), where the user has nothing of their
     // own: remembered as saved, so that it is only written once the user changes it.
-    for (const key of ["sidebar", "dashboard"] as const) {
+    for (const key of ["sidebar", "dashboard", "theme"] as const) {
       if (key in values) continue;
       this.#saved.delete(key);
       const d = await this.backend
