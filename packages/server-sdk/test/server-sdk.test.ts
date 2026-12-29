@@ -78,6 +78,11 @@ describe("permissions", () => {
     expect((await (await fromRootstock("acme.crm.web", denied("E_FORBIDDEN", "ceiling"), { needs: ["other"] })).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
     const grant = denied("E_SCOPE_NOT_GRANTED", "grant");
     expect(await fromRootstock("acme.crm.web", grant, { needs: ["deals.read"] })).toBe(grant);
+    const offlineGrant = denied("E_CONSENT_REQUIRED", "grant");
+    expect(await fromRootstock("acme.crm.web", offlineGrant)).toBe(offlineGrant);
+    // The target offers this kind of caller no such scope: asking the user cannot help.
+    const principal = denied("E_FORBIDDEN", "principal");
+    expect(await fromRootstock("acme.crm.web", principal)).toBe(principal);
     const passthrough = needDelegation(["host:users.read"]);
     expect(await fromRootstock("acme.md.web", passthrough)).toBe(passthrough);
   });

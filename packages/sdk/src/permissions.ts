@@ -34,17 +34,19 @@ export function requiredPermissions(body: unknown): string[] | undefined {
 }
 
 /**
- * The permissions a Rootstock refusal names (full names), when the user may be able to allow them: E_CONSENT_REQUIRED,
- * and E_FORBIDDEN with detail.permissions (the Host puts what the user allowed into the ceiling of the user's token).
- * Undefined for anything else, E_SCOPE_NOT_GRANTED (the app's grant, for an administrator) included.
+ * The permissions a Rootstock refusal names (full names), when the user may be able to allow them: detail.reason
+ * "consent", or "ceiling" (the Host puts what the user allowed into the ceiling of the user's token). Undefined for
+ * anything else: a missing grant is for an administrator, and "principal" means the target offers no such scope to
+ * this kind of caller.
  */
 export function deniedPermissions(body: unknown): string[] | undefined {
   if (typeof body !== "object" || body === null) return undefined;
   const e = (body as { error?: unknown }).error;
   if (typeof e !== "object" || e === null) return undefined;
-  const { code, detail } = e as { code?: unknown; detail?: { permissions?: unknown } };
+  const { code, detail } = e as { code?: unknown; detail?: { permissions?: unknown; reason?: unknown } };
   if (code !== "E_CONSENT_REQUIRED" && code !== "E_FORBIDDEN") return undefined;
-  const p = detail?.permissions;
+  if (detail?.reason !== "consent" && detail?.reason !== "ceiling") return undefined;
+  const p = detail.permissions;
   return Array.isArray(p) && p.length > 0 && p.every((x) => typeof x === "string") ? p : undefined;
 }
 

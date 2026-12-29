@@ -28,12 +28,12 @@ export function needDelegation(permissions: string[], message?: string): Respons
 
 /**
  * Another app's answer, as the front end should see it. A BizSnap permission request passes as it is. Rootstock's
- * refusals that name what is missing become a permission request with full names, so that the Shell can ask the user:
- * E_CONSENT_REQUIRED and E_FORBIDDEN with detail.permissions (full names; the Host puts what the user allowed into
- * the ceiling of the user's token), and E_FORBIDDEN from the other app's requireScope, with detail.missing in its own
- * scope names. When the target declares no scope the user could allow, the gateway refuses with E_FORBIDDEN and no
- * names: `needs` names them (local names of that app). Anything else, such as E_SCOPE_NOT_GRANTED (the app's grant,
- * for an administrator), is returned unchanged.
+ * refusals that name what the user may allow become a permission request with full names, so that the Shell can ask
+ * the user: detail.permissions with reason consent or ceiling (the Host puts what the user allowed into the ceiling of
+ * the user's token; see deniedPermissions), and E_FORBIDDEN from the other app's requireScope, with detail.missing in
+ * its own scope names. A gateway before Rootstock 0.3 refuses with E_FORBIDDEN and no names when the user allowed none
+ * of the target's scopes: `needs` names them (local names of that app). Anything else, such as a missing grant (for an administrator)
+ * or reason principal, is returned unchanged.
  *
  *   const res = await fromRootstock("acme.crm.web", await env.RS.app("acme.crm.web").fetch("/deals"), { needs: ["deals.read"] });
  */
@@ -48,8 +48,9 @@ export async function fromRootstock(appId: string, res: Response, options: { nee
   if (requiredPermissions(body)) return res;
   const named = deniedPermissions(body);
   if (named) return needDelegation(named);
-  const e = (body as { error?: { code?: unknown; detail?: { missing?: unknown } } }).error;
-  if (e?.code !== "E_FORBIDDEN") return res;
+  const e = (body as { error?: { code?: unknown; detail?: { missing?: unknown; reason?: unknown } } }).error;
+  // A refusal with a reason that is not the user's to fix (Rootstock 0.3) stays as it is.
+  if (e?.code !== "E_FORBIDDEN" || e.detail?.reason !== undefined) return res;
   if (isNames(e.detail?.missing)) return needDelegation(e.detail.missing.map((m) => `app:${appId}:${m}`));
   if (options.needs?.length) return needDelegation(options.needs.map((m) => `app:${appId}:${m}`));
   return res;
