@@ -63,6 +63,10 @@ jobs:
     permissions:
       contents: write # gh release create
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/release-notes
       - uses: actions/download-artifact@v4
         with:
           name: bizsnap-release-${{ needs.build.outputs.version }}
@@ -75,5 +79,11 @@ jobs:
         run: |
           pre=""
           [ "$PRERELEASE" = true ] && pre=--prerelease
+          # The version's notes (docs/release-notes/X.Y.Z.md; a release candidate uses its version's), then the
+          # generated list of pull requests.
+          notes="docs/release-notes/${TAG#v}.md"
+          [ -f "$notes" ] || notes="docs/release-notes/$(echo "${TAG#v}" | sed 's/-.*//').md"
+          set -- --generate-notes
+          [ -f "$notes" ] && set -- --generate-notes --notes "$(cat "$notes")"
           gh release create "$TAG" dist/release/*.tgz dist/release/release.json dist/release/SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "BizSnap $TAG" --generate-notes ${pre:+"$pre"}
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "BizSnap $TAG" "$@" ${pre:+"$pre"}
