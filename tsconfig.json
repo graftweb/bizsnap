@@ -17,6 +17,9 @@
       ],
       "@bizsnap/ui/react": [
         "./packages/ui/src/react.tsx"
+      ],
+      "@bizsnap/ui/components": [
+        "./packages/ui/src/components/index.ts"
       ]
     },
     "jsx": "react-jsx"
