@@ -27,14 +27,15 @@ npm run smoke -- --env prod              # 建测试租户 → 登录 → 安装
 | `workerName` | `BIZSNAP_WORKER_NAME` | `bizsnap-host-<名字>` |
 | `d1Name` | `BIZSNAP_D1_NAME` | 与 Worker 同名 |
 | `r2Bucket` | `BIZSNAP_R2_BUCKET` | `<Worker 名>-packages` |
-| `tenantMode` | `BIZSNAP_TENANT_MODE` | 有 `baseDomain` 时为 `subdomain`，否则为 `single` |
+| `tenantMode` | `BIZSNAP_TENANT_MODE` | 有 `baseDomain` 时为 `subdomain`，否则为 `single`；`header` 只用于预发布，见下文 |
 | `baseDomain` | `BIZSNAP_BASE_DOMAIN` | SaaS 的根域名；生成通配路由 `*.<baseDomain>/*` |
 | `zoneName` | `BIZSNAP_ZONE_NAME` | 缺省等于 `baseDomain` |
-| `defaultTenant` | `BIZSNAP_DEFAULT_TENANT` | 单租户的租户 id |
+| `defaultTenant` | `BIZSNAP_DEFAULT_TENANT` | 单租户（及预发布）的缺省租户 id |
 | `publicUrl` | `BIZSNAP_PUBLIC_URL` | 单租户的 Shell 地址：`*.workers.dev` 地址（必须是这个 Worker 的）不加路由，其他域名作为 Worker 的自定义域名 |
 | `rootstockUrl` | `BIZSNAP_ROOTSTOCK_URL` | 必填，https |
 | `rootstockService` | `BIZSNAP_ROOTSTOCK_SERVICE` | 可选：同账户 Rootstock Worker 的服务绑定（第 7 节） |
 | `issuerBase` | `BIZSNAP_ISSUER_BASE` | SaaS 为 `https://<baseDomain>`，单租户为 `publicUrl`；登记租户后不要再改 |
+| `graftRuntimeOrigin` | `BIZSNAP_GRAFT_RUNTIME_ORIGIN` | 缺省 `https://{app}.graftrun.top`；同时写入 Worker 的 `GRAFT_RUNTIME_ORIGIN` 和构建 Shell 时的 `VITE_GRAFT_RUNTIME` |
 | `vars` | `BIZSNAP_VARS`（JSON） | 额外的 Worker 变量 |
 
 脚本根据 `wrangler.jsonc` 生成 `services/host/wrangler.deploy-<名字>.json`（不入库），填入资源名、D1 id、变量和路由，之后的 wrangler 命令都用它；Durable Object 的迁移随部署执行。
@@ -47,7 +48,25 @@ secret 只从同名环境变量读取，不会打印，经临时文件（权限 
 
 没有 `OPERATOR_KEY` 环境变量时，脚本跳过"更新各租户的平台 App"和需要运营 key 的检查。只读检查包括：`GET /api/health`、Shell 首页、`GET /api/operator/health`（D1、R2、Rootstock 及其 operator key），以及每个租户的平台 App 是否为这个构建自带的版本、租户的 `/api/catalog` 是否返回 401（租户解析和 API 正常）。
 
-`npm run smoke` 需要 `OPERATOR_KEY`，只支持 SaaS（`subdomain`）部署，因为单租户部署无法再建测试租户；单租户请用 `--check`。本地用 `npm run smoke -- --dev` 对 `npm run dev:full` 的环境执行。失败时脚本仍会删除测试租户；加 `--keep` 保留它以便排查。
+`npm run smoke` 需要 `OPERATOR_KEY`，支持 SaaS（`subdomain`）部署和下面的预发布部署；单租户部署无法再建测试租户，请用 `--check`。
+
+### 预发布：header 模式
+
+在自有域名到位之前，可以把 Worker 部署到 workers.dev 上做预发布验证，同时让冒烟测试建临时租户：`tenantMode: "header"` 时，请求用 `X-BizSnap-Tenant` 头选择租户，不带这个头的请求（浏览器里的 Shell）使用 `defaultTenant`。
+
+```sh
+export BIZSNAP_TENANT_MODE=header BIZSNAP_DEFAULT_TENANT=demo
+export BIZSNAP_PUBLIC_URL=https://bizsnap-host-staging.<account>.workers.dev
+export BIZSNAP_ROOTSTOCK_URL=https://rootstock-bizsnap.<account>.workers.dev
+npm run deploy -- --env staging
+npm run smoke -- --env staging
+```
+
+**只用于预发布，不要用于正式环境**：调用方可以自己挑选租户（各租户的会话和令牌仍然互相隔离），而且所有租户共用一个来源。为此：
+
+- 脚本拒绝名为 `prod` 或 `production` 的部署使用 header 模式，并为预发布部署写入 `ALLOW_HEADER_TENANT=1`。
+- Worker 在 header 模式下，只有 `ALLOW_HEADER_TENANT=1` 或请求发往 localhost（本地开发）时才工作，否则所有接口都返回 `500 E_CONFIG`，误配置的正式环境不会悄悄接受这个头。
+- 预发布中的租户（包括 `defaultTenant`）需要用运营接口创建（第 6 节，地址用 `BIZSNAP_PUBLIC_URL`）；转到正式环境时另行部署，不要复用预发布的 D1。本地用 `npm run smoke -- --dev` 对 `npm run dev:full` 的环境执行。失败时脚本仍会删除测试租户；加 `--keep` 保留它以便排查。
 
 下面是脚本所做步骤的手动版本。
 

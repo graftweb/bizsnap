@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "./context.js";
 import { errorResponse, HttpError, notFound } from "./errors.js";
 import { csrf, tenant } from "./middleware.js";
+import { assertTenantMode } from "./tenant.js";
 import { adminAppRoutes } from "./routes/admin-apps.js";
 import { adminMiscRoutes } from "./routes/admin-misc.js";
 import { adminJobRoutes, adminPackageRoutes } from "./routes/admin-packages.js";
@@ -28,6 +29,7 @@ export function createApp(options: AppOptions = {}) {
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
     c.set("requestId", crypto.randomUUID());
+    assertTenantMode(c.env, c.req.raw);
     await next();
     c.header("cache-control", c.res.headers.get("cache-control") ?? "no-store");
   });

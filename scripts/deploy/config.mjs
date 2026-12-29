@@ -17,7 +17,14 @@ export const ENV_KEYS = {
   rootstockUrl: "BIZSNAP_ROOTSTOCK_URL",
   rootstockService: "BIZSNAP_ROOTSTOCK_SERVICE",
   issuerBase: "BIZSNAP_ISSUER_BASE",
+  graftRuntimeOrigin: "BIZSNAP_GRAFT_RUNTIME_ORIGIN",
 };
+
+/** The Graft runtime of the Shell's apps, unless graftRuntimeOrigin says otherwise. */
+export const DEFAULT_GRAFT_RUNTIME = "https://{app}.graftrun.top";
+
+/** Deployment names that may not run in "header" mode. */
+const PRODUCTION = new Set(["prod", "production"]);
 
 /** The Worker's secrets, read from environment variables of the same names. */
 export const SECRETS = ["OPERATOR_KEY", "ROOTSTOCK_OPERATOR_KEY", "KEY_ENCRYPTION_KEY"];
@@ -89,6 +96,7 @@ export function resolveConfig(name, file = {}, env = {}) {
     publicUrl: get("publicUrl"),
     defaultTenant: get("defaultTenant"),
     rootstockService: get("rootstockService"),
+    graftRuntimeOrigin: get("graftRuntimeOrigin") ?? DEFAULT_GRAFT_RUNTIME,
     vars: extraVars,
   };
   c.tenantMode = get("tenantMode") ?? (c.baseDomain ? "subdomain" : "single");
@@ -115,7 +123,13 @@ export function resolveConfig(name, file = {}, env = {}) {
     }
     delete c.publicUrl;
     delete c.defaultTenant;
-  } else if (c.tenantMode === "single") {
+  } else if (c.tenantMode === "single" || c.tenantMode === "header") {
+    // "header": a preview on one address whose callers pick the tenant (X-BizSnap-Tenant), so that the smoke
+    // test can make tenants of its own. The Worker accepts it only with ALLOW_HEADER_TENANT=1.
+    if (c.tenantMode === "header") {
+      if (PRODUCTION.has(name)) problems.push(`"header" mode is for previews, not for the deployment ${name}`);
+      c.tenantHeader = true;
+    }
     if (!c.defaultTenant || !TENANT.test(c.defaultTenant)) problems.push(`single mode needs the tenant id (defaultTenant or ${ENV_KEYS.defaultTenant})`);
     if (!c.publicUrl) problems.push(`single mode needs the Shell's URL (publicUrl or ${ENV_KEYS.publicUrl})`);
     else {
@@ -133,7 +147,7 @@ export function resolveConfig(name, file = {}, env = {}) {
       }
     }
     delete c.baseDomain;
-  } else problems.push(`tenantMode must be "subdomain" or "single": ${c.tenantMode}`);
+  } else problems.push(`tenantMode must be "subdomain", "single" or "header" (previews): ${c.tenantMode}`);
 
   const issuerBase = get("issuerBase") ?? (c.tenantMode === "subdomain" ? (c.baseDomain ? `https://${c.baseDomain}` : undefined) : c.publicUrl);
   if (issuerBase) {
@@ -152,8 +166,10 @@ export function workerVars(c) {
   return {
     TENANT_MODE: c.tenantMode,
     ...(c.tenantMode === "subdomain" ? { BASE_DOMAIN: c.baseDomain } : { DEFAULT_TENANT: c.defaultTenant, PUBLIC_URL: c.publicUrl }),
+    ...(c.tenantMode === "header" ? { ALLOW_HEADER_TENANT: "1" } : {}),
     ROOTSTOCK_URL: c.rootstockUrl,
     ISSUER_BASE: c.issuerBase,
+    GRAFT_RUNTIME_ORIGIN: c.graftRuntimeOrigin,
     ...c.vars,
   };
 }

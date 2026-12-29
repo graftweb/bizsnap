@@ -127,11 +127,12 @@ async function updatePlatform() {
 
 async function check() {
   step("read-only checks against " + cfg.opsUrl);
-  const ok = await readOnlyChecks({ opsUrl: cfg.opsUrl, tenantUrl: cfg.tenantUrl, operatorKey: process.env.OPERATOR_KEY });
+  const ok = await readOnlyChecks({ opsUrl: cfg.opsUrl, tenantUrl: cfg.tenantUrl, tenantHeader: cfg.tenantHeader, operatorKey: process.env.OPERATOR_KEY });
   if (!ok) fail("the checks failed");
 }
 
 async function main() {
+  if (cfg.tenantHeader) console.log('"header" mode: a preview whose callers pick their tenant; never use it for production');
   console.log(`deployment "${cfg.name}": Worker ${cfg.workerName}, ${cfg.tenantMode} mode, ${cfg.tenantMode === "subdomain" ? "*." + cfg.baseDomain : cfg.publicUrl}, Rootstock ${cfg.rootstockUrl}`);
   if (flags.check) return check();
   if (!flags["dry-run"] && !process.env.CLOUDFLARE_API_TOKEN) console.log("(no CLOUDFLARE_API_TOKEN: wrangler uses its own login)");
@@ -147,7 +148,8 @@ async function main() {
 
   if (!flags["skip-build"]) {
     step("build");
-    const b = spawnSync("npm", ["run", "build"], { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
+    // The Shell frames its apps from the runtime the Worker's CSP allows.
+    const b = spawnSync("npm", ["run", "build"], { cwd: root, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, VITE_GRAFT_RUNTIME: cfg.graftRuntimeOrigin } });
     if (b.status !== 0) fail("the build failed");
   }
 

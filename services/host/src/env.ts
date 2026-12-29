@@ -9,6 +9,11 @@ export interface Env {
   HUB?: DurableObjectNamespace;
   /** "subdomain": the tenant is the first label of <tenant>.<BASE_DOMAIN>; "single": always DEFAULT_TENANT; "header": X-BizSnap-Tenant or DEFAULT_TENANT (development). */
   TENANT_MODE: "subdomain" | "single" | "header";
+  /**
+   * "1" lets a deployment run in "header" mode, for a preview with several tenants on one address. Without it
+   * "header" mode only answers requests to localhost.
+   */
+  ALLOW_HEADER_TENANT?: string;
   BASE_DOMAIN?: string;
   DEFAULT_TENANT?: string;
   /** The Shell's public URL in "single" and "header" modes (the host API is <PUBLIC_URL>/host/v1). */
