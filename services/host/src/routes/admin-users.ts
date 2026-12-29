@@ -4,10 +4,10 @@ import { countAdmins } from "../admins.js";
 import type { AppEnv, Ctx } from "../context.js";
 import { hashPassword, newId } from "../crypto.js";
 import { all, first, run, stmt } from "../db.js";
-import { syncUserOfflineConsents } from "../delegation.js";
+import { appsAllowed, revokeLostApps, syncUserOfflineConsents } from "../delegation.js";
 import { conflict, invalid, notFound } from "../errors.js";
 import { admin, authed, jsonBody } from "../middleware.js";
-import { getUser, iso, userOrgUnits, userRoles, type UserRow } from "../model.js";
+import { getUser, iso, userOrgUnits, userPermissions, userRoles, type UserRow } from "../model.js";
 import { allows, ADMIN_PERMISSION } from "../rbac.js";
 import { adminClient } from "../rootstock.js";
 import { endUserSessions } from "../session.js";
@@ -119,6 +119,7 @@ export const adminUserRoutes = new Hono<AppEnv>()
     if (units) await checkUnits(c.env.DB, t.id, units);
     if (email && email.toLowerCase() !== (u.email ?? "").toLowerCase() && (await nameTaken(c.env.DB, t.id, [email], u.id))) throw conflict("a user signs in with this email already");
     const before = await userRoles(c.env.DB, t.id, u.id);
+    const appsBefore = roles ? await appsAllowed(c.env.DB, t.id, await userPermissions(c.env.DB, t.id, u.id)) : [];
     if (status === "disabled" || roles !== undefined) {
       const wasAdmin = u.status === "active" && (await rolesAreAdmin(c.env.DB, t.id, before));
       const isAdmin = (status ?? u.status) === "active" && (await rolesAreAdmin(c.env.DB, t.id, roles ?? before));
@@ -151,11 +152,13 @@ export const adminUserRoutes = new Hono<AppEnv>()
       await revokeRootstock(c, u.id);
       await endLive(c.env, t.id, { users: [u.id] }, "disabled");
     }
+    let lostApps: string[] = [];
     if (roles && roles.join() !== before.join()) {
+      lostApps = await revokeLostApps(c.env, t, u.id, appsBefore);
       await syncUserOfflineConsents(c.env, t, u.id);
       await publish(c.env, t.id, { to: { users: [u.id] }, event: "permissions.changed", data: { app: "*", granted: [], revoked: [] } });
     }
-    await audit(c, t.id, { action: "user.update", target: { type: "user", id: u.id, label: name ?? u.name }, data: { ...(name ? { name } : {}), ...(status ? { status } : {}), ...(roles ? { roles, before } : {}) } });
+    await audit(c, t.id, { action: "user.update", target: { type: "user", id: u.id, label: name ?? u.name }, data: { ...(name ? { name } : {}), ...(status ? { status } : {}), ...(roles ? { roles, before } : {}), ...(lostApps.length ? { lostApps } : {}) } });
     return c.json(await adminUser(c.env.DB, (await getUser(c.env.DB, t.id, u.id))!));
   })
   .post("/:id/password", async (c) => {
