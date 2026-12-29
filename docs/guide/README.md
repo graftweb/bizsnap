@@ -21,7 +21,7 @@
 
 - 一个 **BizSnap App 包**（`.bizsnap`）由 `bizsnap.json` 描述，包含一个或多个子 App：前端（`.graft`）与可选的后端（`.rootstock`）。子 App 的 id 以包 id 为前缀（包 `acme.crm` → App `acme.crm.web`）。
 - 清单格式见 [`@bizsnap/manifest`](../../packages/manifest) 的 JSON Schema；`npx bizsnap check` 校验，`npx bizsnap pack` 打包。
-- 起步用 [`templates/`](../../templates) 中的模板。
+- 起步用 [`templates/`](../../templates) 中的模板：`npx bizsnap new backend my-stock --id acme.stock`（或 `fullstack`）创建 App 并替换示例 id。
 
 ## 2. 身份与 claims
 

@@ -59,9 +59,10 @@
 
 ## 2. 快速开始
 
-1. 复制模板（[`templates/`](../../templates)），改掉其中的示例 id：
+1. 用模板（[`templates/`](../../templates)）创建 App：`npx bizsnap new app-routed my-orders --id acme.orders`。它复制模板并替换示例 id（包 id、App id、Shell 路径、包名、显示名）；`npx bizsnap new` 列出全部模板：
    - 有路由：`app-routed`（React Router 8 data mode，由 `bizsnap.json` 的 `routes` 绑定到 Host 路径）
    - 无路由 / 小部件：`app-single`
+   - 有后端：`backend`（只有 Rootstock 后端）、`fullstack`（页面加后端）
 2. 模板已包含：`@bizsnap/ui`（令牌、主题同步、`<BizSnapProvider>`、业务组件）、shadcn 配置（BizSnap registry）、`graft.dev.ts`（用 `@bizsnap/dev` 模拟 Shell 的 `bizsnap.*` 方法，左下角工具条切换亮暗主题与密度）。
 3. `npm run dev` → 打开 `/__graft/dev`，App 在 Graft 的模拟 Host 中运行（独立 origin、真实 CSP）。
 4. 新增组件：`npx shadcn add @bizsnap/data-table`（优先使用 BizSnap registry 版本，其次 shadcn 原版）。

@@ -1,7 +1,7 @@
 {
   "name": "@bizsnap/cli",
   "version": "0.0.0",
-  "description": "The bizsnap command: check and pack BizSnap App packages",
+  "description": "The bizsnap command: create, check and pack BizSnap App packages",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -21,10 +21,11 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "templates"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node -e \"require('fs').chmodSync('dist/bin.js', 0o755)\""
+    "build": "tsc -p tsconfig.build.json && node -e \"require('fs').chmodSync('dist/bin.js', 0o755)\" && node scripts/templates.mjs"
   },
   "dependencies": {
     "@bizsnap/manifest": "0.0.0"
