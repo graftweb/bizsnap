@@ -10,6 +10,9 @@ test("phones: bottom navigation, the drawer, and the app's title in the top bar"
   await expect(page.getByTestId("mobile-title")).toHaveText("Item 3");
   await page.getByTestId("bottom-nav").getByRole("link", { name: /应用|Apps/ }).click();
   await expect(page).toHaveURL(/\/apps$/);
+  await expect(page.getByTestId("mobile-title")).toHaveText(/^(应用|Apps)$/);
+  // No keyboard on every visit.
+  await expect(page.getByRole("textbox")).not.toBeFocused();
 });
 
 test("phones: the dashboard is one column, reordered with buttons in edit mode", async ({ page }) => {

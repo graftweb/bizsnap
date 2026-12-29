@@ -181,7 +181,7 @@ export function SidebarItems({
       label={t(e.label)}
       onNavigate={onNavigate}
     >
-      <e.icon className="size-[18px] shrink-0" />
+      <e.icon className="size-5 shrink-0" />
     </SideLink>
   );
   return (

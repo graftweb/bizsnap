@@ -45,6 +45,13 @@ export function AppLayout() {
 
 /** A Shell page: scrolls inside the main area. */
 export function Page({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
+  const { ui } = useShell();
+  // The phone's top bar shows the page's title.
+  useEffect(() => {
+    ui.setTitle(title);
+    return () => ui.setTitle("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title]);
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto w-full max-w-6xl p-4 md:p-6">

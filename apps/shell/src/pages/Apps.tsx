@@ -6,12 +6,15 @@ import { Link } from "react-router";
 import type { IndexedShortcut } from "../catalog";
 import { AppIcon } from "../layout/AppIcon";
 import { Page } from "../layout/AppLayout";
+import { TABLET, useMediaQuery } from "../lib/media";
 import { useShell } from "../shell/context";
 
 /** Every shortcut of every package, by package, with a search and a pin to the sidebar. */
 export function AppsPage() {
   const { t, text, index, prefs, updatePrefs } = useShell();
   const [q, setQ] = useState("");
+  // Not on phones: focusing the field would open the keyboard on every visit.
+  const tablet = useMediaQuery(TABLET);
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const out: { id: string; name: string; iconUrl?: string | undefined; items: IndexedShortcut[] }[] = [];
@@ -32,7 +35,7 @@ export function AppsPage() {
     <Page title={t("apps.title")}>
       <div className="relative mb-6 max-w-md">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("apps.search")} className="pl-9" aria-label={t("apps.search")} />
+        <Input autoFocus={tablet} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("apps.search")} className="pl-9" aria-label={t("apps.search")} />
       </div>
       {groups.length === 0 && <p className="text-sm text-muted-foreground">{t("apps.empty")}</p>}
       <div className="space-y-8">

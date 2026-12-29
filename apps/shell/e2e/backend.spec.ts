@@ -16,6 +16,8 @@ test("an app calls its backend through the Shell, which asks for the permission 
   await app.getByRole("button", { name: "Notify me" }).click();
   const perm = page.getByTestId("host-permission");
   await expect(perm).toContainText("app:bizsnap.platform:notify.send");
+  // Enter on open refuses once, not for good.
+  await expect(perm.getByRole("button", { name: /^(拒绝|Deny)$/ })).toBeFocused();
   await perm.getByRole("button", { name: /^(允许|Allow)$/ }).click();
   await expect(out).toContainText('"status":202');
   await expect(out).toContainText('"sent":true');
@@ -43,6 +45,7 @@ test("a pushed notification shows as a toast and in the notification menu, and l
   await expect(page.getByText("Item 2 changed").first()).toBeVisible();
   await expect(page.getByTestId("unread")).toHaveText("1");
   await page.getByTestId("notifications").click();
+  await expect(page.getByRole("heading", { name: /^(通知|Notifications)$/ })).toBeVisible();
   await page.getByTestId("notification").click();
   await expect(page).toHaveURL(/\/demo\/items\/2$/);
   await expect(mainApp(page).getByTestId("title")).toHaveText("Item 2");
