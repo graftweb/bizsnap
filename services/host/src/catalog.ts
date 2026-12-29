@@ -1,0 +1,49 @@
+import type { Localized } from "@bizsnap/manifest";
+import type { BizSnapManifest } from "@bizsnap/manifest";
+import { all, first, json } from "./db.js";
+import { allows, BASE_PERMISSIONS } from "./rbac.js";
+
+/** Whether a user's roles let them use an app at all: any of its functions, or it has no backend to guard. */
+export function usesApp(rbac: readonly string[], appId: string, hasBackEnd: boolean): boolean {
+  if (!hasBackEnd) return true;
+  return [...rbac, ...BASE_PERMISSIONS].some((g) => g === "*" || g.startsWith(`app:${appId}:`));
+}
+
+const fileUrl = (id: string, version: string, path: string) => `/api/catalog/packages/${encodeURIComponent(id)}/${encodeURIComponent(version)}/files/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+/** GET /api/catalog for a user: what they can use of the installed packages. */
+export async function catalogFor(db: D1Database, tenantId: string, rbac: string[]) {
+  const t = await first<{ catalog_revision: number }>(db, "SELECT catalog_revision FROM tenants WHERE id = ?", tenantId);
+  const rows = await all<{ package_id: string; version: string; manifest: string }>(db, "SELECT i.package_id, i.version, v.manifest FROM installs i JOIN package_versions v ON v.tenant_id = i.tenant_id AND v.package_id = i.package_id AND v.version = i.version WHERE i.tenant_id = ? AND i.status IN ('installed', 'upgrading') ORDER BY i.package_id", tenantId);
+  const catalog = await all<{ app_id: string; version: string; content_hash: string }>(db, "SELECT app_id, version, content_hash FROM catalog_apps WHERE tenant_id = ?", tenantId);
+  const backEnds = new Set((await all<{ app_id: string }>(db, "SELECT app_id FROM apps WHERE tenant_id = ? AND has_back_end = 1", tenantId)).map((a) => a.app_id));
+  const front = new Map(catalog.map((c) => [c.app_id, c]));
+  const roles = [...rbac, ...BASE_PERMISSIONS];
+  const packages = [];
+  for (const row of rows) {
+    const m = json<BizSnapManifest>(row.manifest, {} as BizSnapManifest);
+    const visible = new Set(m.apps.filter((a) => usesApp(rbac, a.id, backEnds.has(a.id))).map((a) => a.id));
+    if (visible.size === 0) continue;
+    const may = (perms: string[] | undefined) => (perms ?? []).every((p) => allows(roles, p));
+    const routes = (m.routes ?? []).filter((r) => visible.has(r.app));
+    const underRoute = (path: string) => routes.some((r) => path === r.path || path.startsWith(r.path + "/") || path.startsWith(r.path + "?") || path.startsWith(r.path + "#"));
+    packages.push({
+      id: m.id,
+      version: m.version,
+      name: m.name as Localized,
+      ...(m.description ? { description: m.description } : {}),
+      ...(m.icon ? { iconUrl: fileUrl(m.id, m.version, m.icon) } : {}),
+      ...(m.requires ? { requires: m.requires } : {}),
+      apps: m.apps
+        .filter((a) => visible.has(a.id) && front.has(a.id))
+        .map((a) => {
+          const c = front.get(a.id)!;
+          return { appId: a.id, version: c.version, contentHash: c.content_hash, url: `/api/catalog/apps/${encodeURIComponent(a.id)}/${encodeURIComponent(c.version)}.graft`, hasBackend: backEnds.has(a.id) };
+        }),
+      routes,
+      widgets: (m.widgets ?? []).filter((w) => visible.has(w.app) && may(w.permissions)).map((w) => ({ ...w, ...(w.config ? { configSchemaUrl: fileUrl(m.id, m.version, w.config.schema) } : {}) })),
+      shortcuts: (m.shortcuts ?? []).filter((s) => underRoute(s.path) && may(s.permissions)).map((s) => ({ ...s, ...(s.icon ? { iconUrl: fileUrl(m.id, m.version, s.icon) } : {}) })),
+    });
+  }
+  return { revision: t?.catalog_revision ?? 0, packages };
+}

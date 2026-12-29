@@ -158,6 +158,7 @@ interface Catalog {
 interface CatalogPackage {
   id: string; version: string; name: Localized; description?: Localized;
   iconUrl?: string;                           // /api/catalog/packages/{id}/{version}/files/<icon 路径>
+  requires?: PackageRequirements;             // bizsnap.json 原样：Shell 据此放行“同包或声明了依赖的包”之间的 App 方法调用
   apps: CatalogApp[];
   routes: RouteDecl[];                        // bizsnap.json 原样（已过滤）
   widgets: (WidgetDecl & { configSchemaUrl?: string })[];
@@ -352,9 +353,15 @@ interface InstallPlan {
   routes: { path: string; app: string; conflict?: string }[];             // conflict：与哪个已安装包冲突
   missingDependencies: { id: string; range: string; installed?: string }[];
   frontEnd: { appId: string; uses: string[]; permissions: string[]; csp?: unknown }[];  // Graft 侧的申请，只用于展示
+  issues: ManifestIssue[];          // 包的检查结果（warning）
   blocking: string[];               // 不能安装的原因（路由冲突、依赖缺失、校验错误）；为空才能安装
 }
-interface PlanPermission { appId: string; permission: Permission; new: boolean }
+interface PlanPermission {
+  appId: string;
+  permission: string;               // 应用程序权限还可以是 "net:<origin>"、"public:<前缀>"、"infra:<kv|blob>:<名字>#r|rw"
+  new: boolean;                     // 已安装版本没有给过这个 App
+  kind: "app" | "delegate";         // 应用程序权限，或用户委托权限（他包未导出的 scope 作为委托权限时也要管理员确认）
+}
 
 interface InstallRequest {
   version: string;
@@ -389,6 +396,7 @@ interface InstallJob {
 | `GET /api/admin/jobs/{id}` | — | `InstallJob` |
 | `GET /api/admin/jobs?package=` | — | `Page<InstallJob>` |
 
+- `POST …/install` 的校验：`plan.blocking` 不为空时返回 `409 E_CONFLICT`（`detail.blocking`）；缺少必需的 secret 时返回 `422 E_INVALID`（`detail.secrets` 是 `"<appId> <名字>"` 列表）；版本比已安装的旧时返回 `400`，应改用 rollback。secret 在返回 202 之前就已写入 Rootstock，不会保存在 BizSnap。
 - 同一租户同一时刻只能有一个安装任务（`409 E_CONFLICT`）。任务在后台执行，Shell 轮询 `GET /api/admin/jobs/{id}`（建议间隔 1 s）。
 - 执行顺序：后端（按依赖顺序，每个后端依次 `putGrant → putResources → putSecret → putPackage → deploy`）全部成功后再发布前端、写入目录，`catalog.revision` 加 1，推送 `catalog.changed`。失败时对本任务已部署的后端做补偿（新装的卸载，升级的回滚），状态为 `compensated`。
 
