@@ -1,0 +1,23 @@
+{
+  // The BizSnap host backend. Replace the marked values for your account.
+  "name": "bizsnap-host",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    // (1) wrangler d1 create bizsnap-host, then put its id here.
+    { "binding": "DB", "database_name": "bizsnap-host", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "vars": {
+    // "subdomain" (SaaS: <tenant>.<BASE_DOMAIN>), "single" (one company) or "header" (development).
+    "TENANT_MODE": "header",
+    "BASE_DOMAIN": "",
+    "DEFAULT_TENANT": "dev",
+    // (2) The Rootstock gateway and the issuer prefix of user assertions.
+    "ROOTSTOCK_URL": "http://localhost:8787",
+    "ISSUER_BASE": "http://localhost:8790",
+    // The Shell's URL in "single" and "header" modes.
+    "PUBLIC_URL": "http://localhost:8790"
+  }
+  // Secrets: ROOTSTOCK_OPERATOR_KEY, OPERATOR_KEY, KEY_ENCRYPTION_KEY (wrangler secret put …; .dev.vars locally).
+}

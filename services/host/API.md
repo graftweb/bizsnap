@@ -70,7 +70,7 @@ interface Page<T> { items: T[]; cursor?: string }   // 分页：?limit=（默认
 // 请求
 { login: string; password: string }          // login 是用户名或邮箱，不区分大小写
 // 200
-interface Session { user: UserInfo; tenant: TenantInfo; admin: boolean; expiresAt: Timestamp }
+interface Session { user: UserInfo; tenant: TenantInfo; admin: boolean; mustChangePassword: boolean; expiresAt: Timestamp }
 ```
 
 - 成功时设置会话 Cookie。失败统一返回 `401 E_UNAUTHENTICATED`，不区分“用户不存在”和“密码错误”。
@@ -138,6 +138,7 @@ interface BizSnapClaims { name: string; roles: string[]; locale: string; tz: str
 ```
 
 - 令牌有效期由 Rootstock 租户策略决定，BizSnap 默认设为 120 s。
+- **Shell 自己调用后端**（例如平台 App 的 `/prefs`）：省略 `azp`，`target` 写目标 App，再用响应里的 `gateway` 拼出地址 `<gateway>/<target>/<路径>`，带 `Authorization: Bearer <access_token>` 直接请求。网关的 App 路径允许跨源请求（只认 Bearer，不带 Cookie）。
 - ceiling 为空（这个用户对目标 App 没有任何功能权限）时，返回 `403 E_FORBIDDEN`，`detail.target` 是目标 App。
 - Rootstock 的错误（比如目标 App 没有活动部署 `E_NO_DEPLOYMENT`）原样放进 `502 E_UPSTREAM` 的 `detail.code`。
 
@@ -194,6 +195,8 @@ ceiling(u, azp, target) =
   ∪ 委托(u, azp) 中属于 reach(azp) 的部分
 ```
 
+- **同一个包内的 App 互相调用不弹窗**：如果 target 是 azp 本身或 azp 同包的其他 App，ceiling 包含该包所有 App 中 RBAC 允许的部分（App 之间的调用由角色决定）。安装时，Installer 会把同包其他 App 的 scope（`app:<同包 App>:*`）放进 `grant.delegate`，Rootstock 仍会与目标声明的 scope 求交。这些权限不会出现在 `/api/permissions` 的 `requested` 里。
+- 其他包的 scope：只有本包在 `requires.packages` 中依赖了那个包、**并且**它出现在那个包的 `exports.scopes` 中，才会进入 `grant.delegate`（否则安装计划里列为 `needsApproval`，需要管理员确认），之后再由预先信任或用户同意决定是否生效。
 - Shell 自己调用时（没有 azp）：`ceiling = RBAC(u) 中属于 target 的部分`。
 - 为控制令牌大小（反向代理默认单个请求头最大 8 KB），ceiling 只包含该 App 能到达的资源，同一个 App 的多个 scope 合并成 `app:<id>:*` 的条件是 RBAC 本来就允许 `*`。
 - “委托权限”只针对 App 访问**它自己以外**的资源。App 自己的功能只由角色决定，不会弹窗。
@@ -207,7 +210,7 @@ interface AppPermissions {
   granted: Permission[];        // 现在实际生效的委托权限（预先信任 ∪ 用户已同意，再 ∩ RBAC）
   preTrusted: Permission[];     // 管理员代全体用户预先信任的
   consented: { permission: Permission; at: Timestamp }[];       // 用户自己同意的
-  denied: Permission[];         // 用户选择了“拒绝且不再询问”的
+  denied: Permission[];         // 用户拒绝过、现在不应再弹窗的：选了“不再询问”，或者 10 分钟内刚拒绝过
   unavailable: Permission[];    // 申请了但用户角色不允许、或管理员没有授予，弹窗也无法给的
 }
 ```
