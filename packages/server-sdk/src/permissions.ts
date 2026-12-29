@@ -31,9 +31,10 @@ export function needDelegation(permissions: string[], message?: string): Respons
  * refusals that name what the user may allow become a permission request with full names, so that the Shell can ask
  * the user: detail.permissions with reason consent or ceiling (the Host puts what the user allowed into the ceiling of
  * the user's token; see deniedPermissions), and E_FORBIDDEN from the other app's requireScope, with detail.missing in
- * its own scope names. A gateway before Rootstock 0.3 refuses with E_FORBIDDEN and no names when the user allowed none
- * of the target's scopes: `needs` names them (local names of that app). Anything else, such as a missing grant (for an administrator)
- * or reason principal, is returned unchanged.
+ * its own scope names. A gateway before Rootstock 0.3 refuses with E_FORBIDDEN and no detail when the user allowed none
+ * of the target's scopes: `needs` names them (local names of that app). Anything else, such as a missing grant (for an
+ * administrator) or the gateway's reason principal (the target offers no such scope to this kind of caller), is
+ * returned unchanged.
  *
  *   const res = await fromRootstock("acme.crm.web", await env.RS.app("acme.crm.web").fetch("/deals"), { needs: ["deals.read"] });
  */
@@ -49,10 +50,11 @@ export async function fromRootstock(appId: string, res: Response, options: { nee
   const named = deniedPermissions(body);
   if (named) return needDelegation(named);
   const e = (body as { error?: { code?: unknown; detail?: { missing?: unknown; reason?: unknown } } }).error;
-  // A refusal with a reason that is not the user's to fix (Rootstock 0.3) stays as it is.
-  if (e?.code !== "E_FORBIDDEN" || e.detail?.reason !== undefined) return res;
+  if (e?.code !== "E_FORBIDDEN") return res;
+  // The other app's requireScope. Behind a gateway before Rootstock 0.3, a 0.3 SDK reports every missing scope with
+  // reason principal, so detail.missing is read whatever the reason.
   if (isNames(e.detail?.missing)) return needDelegation(e.detail.missing.map((m) => `app:${appId}:${m}`));
-  if (options.needs?.length) return needDelegation(options.needs.map((m) => `app:${appId}:${m}`));
+  if (e.detail?.reason === undefined && options.needs?.length) return needDelegation(options.needs.map((m) => `app:${appId}:${m}`));
   return res;
 }
 

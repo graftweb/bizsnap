@@ -82,7 +82,10 @@ describe("permissions", () => {
     expect(await fromRootstock("acme.crm.web", offlineGrant)).toBe(offlineGrant);
     // The target offers this kind of caller no such scope: asking the user cannot help.
     const principal = denied("E_FORBIDDEN", "principal");
-    expect(await fromRootstock("acme.crm.web", principal)).toBe(principal);
+    expect(await fromRootstock("acme.crm.web", principal, { needs: ["deals.read"] })).toBe(principal);
+    // A 0.3 requireScope behind a 0.2 gateway: reason principal, local names, and detail.missing.
+    const old = Response.json({ error: { code: "E_FORBIDDEN", message: "needs deals.read", detail: { missing: ["deals.read"], permissions: ["deals.read"], reason: "principal", principal: "user" } } }, { status: 403 });
+    expect((await (await fromRootstock("acme.crm.web", old)).json()).error.permissions).toEqual(["app:acme.crm.web:deals.read"]);
     const passthrough = needDelegation(["host:users.read"]);
     expect(await fromRootstock("acme.md.web", passthrough)).toBe(passthrough);
   });
