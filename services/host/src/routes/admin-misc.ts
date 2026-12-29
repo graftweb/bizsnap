@@ -45,12 +45,12 @@ async function relay(res: Response): Promise<Response> {
 
 export const adminMiscRoutes = new Hono<AppEnv>()
   .use("*", authed, admin)
-  .get("/defaults", async (c) => relay(await asHost(c.env, c.get("tenant"), PLATFORM_APP, "/defaults")))
+  .get("/defaults", async (c) => relay(await asHost(c, PLATFORM_APP, "/defaults")))
   .put("/defaults/:key", async (c) => {
     const key = c.req.param("key");
     if (!PREF_KEY.test(key)) throw invalid("not a preference key");
     const b = object(await jsonBody(c));
-    const res = await relay(await asHost(c.env, c.get("tenant"), PLATFORM_APP, "/defaults/" + key, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: b.role ?? null, value: b.value }) }));
+    const res = await relay(await asHost(c, PLATFORM_APP, "/defaults/" + key, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: b.role ?? null, value: b.value }) }));
     await audit(c, c.get("tenant").id, { action: "defaults.put", target: { type: "preference", id: key }, data: { role: b.role ?? null } });
     return res;
   })
@@ -58,7 +58,7 @@ export const adminMiscRoutes = new Hono<AppEnv>()
     const key = c.req.param("key");
     if (!PREF_KEY.test(key)) throw invalid("not a preference key");
     const role = c.req.query("role") ?? "";
-    const res = await relay(await asHost(c.env, c.get("tenant"), PLATFORM_APP, "/defaults/" + key + "?role=" + encodeURIComponent(role), { method: "DELETE" }));
+    const res = await relay(await asHost(c, PLATFORM_APP, "/defaults/" + key + "?role=" + encodeURIComponent(role), { method: "DELETE" }));
     await audit(c, c.get("tenant").id, { action: "defaults.delete", target: { type: "preference", id: key }, data: { role } });
     return res;
   })
@@ -162,7 +162,7 @@ export const adminMiscRoutes = new Hono<AppEnv>()
         const v = c.req.query(k);
         if (v) q.set(k, v);
       }
-      const res = await asHost(c.env, t, PLATFORM_APP, "/audit?" + q);
+      const res = await asHost(c, PLATFORM_APP, "/audit?" + q);
       if (!res.ok) throw new HttpError(502, "E_UPSTREAM", "the platform app did not answer the audit query", { status: res.status });
       return c.json(await res.json());
     }

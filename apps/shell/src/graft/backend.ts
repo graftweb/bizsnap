@@ -11,6 +11,7 @@ import { deniedPermissions, requiredPermissions, type PermissionResult } from "@
 import type { GraftHost } from "@graftweb/host";
 import { GraftError, type CallContext } from "@graftweb/protocol";
 import type { TokenResponse } from "../api/types";
+import { parseServerTiming, type TimingStore } from "./timing";
 
 /** The host method, as @graftweb/rootstock-graft names it. */
 export const FETCH_METHOD = "rootstock.fetch";
@@ -139,6 +140,8 @@ export interface BackendProxyOptions {
   tokens: TokenCache;
   /** Asks the user for permissions a backend said it needs (the permission broker). */
   request(appId: string, permissions: string[]): Promise<PermissionResult>;
+  /** Keeps the Server-Timing of each answer, for the diagnostics page. The header itself reaches the app as it is. */
+  timing?: TimingStore;
   /** Largest request body, in bytes. Default 32 MiB. Bodies are buffered, so that a request can be sent again. */
   maxUploadBytes?: number;
   fetch?: typeof fetch;
@@ -180,7 +183,10 @@ export function exposeBackendProxy(host: Pick<GraftHost, "expose">, o: BackendPr
       const init: RequestInit = { method, headers, signal: ctx.signal, redirect: "manual", credentials: "omit" };
       if (body !== undefined) init.body = body as BodyInit;
       try {
-        return await doFetch(url, init);
+        const res = await doFetch(url, init);
+        const timing = res.headers.get("server-timing");
+        if (timing && o.timing) o.timing.add({ at: Date.now(), caller: azp, target, method, path: req.path.split("?")[0]!, status: res.status, entries: parseServerTiming(timing) });
+        return res;
       } catch (e) {
         if (ctx.signal.aborted) throw new GraftError("E_ABORTED", "the call was aborted");
         throw new GraftError("E_REMOTE", "the gateway is unreachable: " + ((e as Error)?.message ?? String(e)), { cause: e });

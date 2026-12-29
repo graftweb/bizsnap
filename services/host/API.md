@@ -461,6 +461,8 @@ interface AuditRecord {
 | `GET /api/admin/apps/{appId}/deployments` | Rootstock `DeploymentHistory` |
 | `GET /api/admin/apps/{appId}/usage` | Rootstock `AppUsage` |
 
+**Server-Timing**：Host 的每个响应都带 `Server-Timing`，第一项是 `app;dur=<ms>`（请求在 Worker 中花的时间）。Host 以自己的凭据代理到 App 路径的请求（`/api/admin/defaults`、`source=business` 的审计）还在其后追加 Rootstock 应答的条目（Rootstock 0.5 起）：`rs-app`（App 的 Worker 到响应头）、`rs-sql`/`rs-kv`/`rs-blob`/`rs-queue`（App 这类调用的往返耗时之和，`desc` 为次数）、`rs-gateway`（网关的全部时间）；一个请求代理多次时依次追加。上面四个诊断接口走 Rootstock 的管理 API，没有这些条目。App 经 Shell 的 `rootstock.fetch` 调用后端时，应答头原样交给 App，管理后台的「应用诊断」显示本浏览器最近的这类请求的耗时拆分。
+
 ### 7.6 租户设置
 
 | 方法与路径 | 请求 | 响应 |

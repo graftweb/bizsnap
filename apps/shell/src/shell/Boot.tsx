@@ -13,6 +13,7 @@ import { EMPTY_INDEX, indexCatalog, matchRoute, type CatalogIndex } from "../cat
 import { Toaster } from "../components/toaster";
 import { AuditSink } from "../graft/audit";
 import { exposeBackendProxy, TokenCache } from "../graft/backend";
+import { TimingStore } from "../graft/timing";
 import { downloadPackage, syncCatalog, type SyncAction } from "../graft/catalog-sync";
 import { exposeShellContracts, type WidgetFrame } from "../graft/contracts";
 import { createShellHost, userContext } from "../graft/host";
@@ -103,6 +104,7 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
   const [status] = useState(() => new AppStatusStore());
   const [widgets] = useState(() => new Map<string, WidgetFrame>());
   const [notifications] = useState(() => new NotificationStore(api));
+  const [timing] = useState(() => new TimingStore());
   // Tokens for the apps' backends (rootstock.fetch), per calling app and target.
   const [tokens] = useState(() => new TokenCache((p) => api.rootstockToken(p)));
   const [router] = useState(() => createBrowserRouter(routes));
@@ -203,13 +205,13 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
       audit: (e) => audit.add(e),
       widget: (instanceId) => widgets.get(instanceId),
     });
-    const offProxy = exposeBackendProxy(host, { tokens, request: (azp, permissions) => broker.request(azp, permissions) });
+    const offProxy = exposeBackendProxy(host, { tokens, timing, request: (azp, permissions) => broker.request(azp, permissions) });
     return () => {
       off();
       offProxy();
       void audit.flush().then(() => audit.dispose());
     };
-  }, [host, api, router, dialogs, broker, widgets, tokens]);
+  }, [host, api, router, dialogs, broker, widgets, tokens, timing]);
 
   // What the backend pushes.
   const revisionRef = useRef(0);
@@ -393,6 +395,7 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     status,
     widgets,
     notifications,
+    timing,
     appName,
     updateUser,
     logout,

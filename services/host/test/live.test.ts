@@ -153,6 +153,14 @@ describe("business audit and defaults", () => {
     expect(auth).toMatch(/^Bearer ey/);
   });
 
+  it("puts the Server-Timing of the answers it relays after its own", async () => {
+    h.rootstock.gateway.set("bizsnap.platform /defaults", () => Response.json({ items: [] }, { headers: { "server-timing": "rs-app;dur=4, rs-sql;dur=2;desc=1, rs-gateway;dur=6" } }));
+    const r = await h.request("/api/admin/defaults", { cookie: root });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("server-timing")).toMatch(/^app;dur=\d+, rs-app;dur=4, rs-sql;dur=2;desc=1, rs-gateway;dur=6$/);
+    expect((await h.request("/api/me", { cookie: root })).headers.get("server-timing")).toMatch(/^app;dur=\d+$/);
+  });
+
   it("names the app that wrote an entry of Rootstock's audit", async () => {
     await h.installApp({ id: "acme.crm.web" });
     await h.env.DB.prepare("UPDATE apps SET name = ? WHERE app_id = 'acme.crm.web'").bind(JSON.stringify({ "zh-CN": "客户管理", en: "CRM" })).run();
