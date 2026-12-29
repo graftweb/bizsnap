@@ -2,9 +2,14 @@
  * Install, upgrade, rollback and uninstall jobs. A job is a list of steps stored with it; running it does the
  * steps that are not done yet, in order, so a job that stopped half way can run again. When a step fails, the
  * backends the job changed are put back as they were (compensation).
+ *
+ * A package with one backend deploys it with its grant: Rootstock writes the grant right before the switch and
+ * puts it back when the switch fails, so the new code never runs without it and the old never with it. A package
+ * with several backends uploads them all, checks each grant against what its package asks for, then switches them
+ * together in one deployment group: all or none.
  */
 import { packageDigest } from "@graftweb/rootstock-protocol";
-import type { AppGrant } from "@graftweb/rootstock-protocol";
+import type { AppGrant, DeploymentGroup } from "@graftweb/rootstock-protocol";
 import { RootstockApiError } from "@graftweb/rootstock-host";
 import { unpack, type CheckedApp } from "@bizsnap/manifest";
 import type { Env } from "../env.js";
@@ -25,6 +30,8 @@ export interface Step {
   appId?: string;
   status: "pending" | "running" | "done" | "failed" | "skipped";
   error?: { code: string; message: string };
+  /** The deployment group of a "switch" step. */
+  group?: string;
 }
 
 /** The decisions a job applies. Secrets are written before the job starts and never stored. */
@@ -85,7 +92,13 @@ export function stepsFor(kind: JobKind, target: CheckedApp[], current: CheckedAp
   const removed = backends(current).filter((id) => !targetIds.has(id));
   if (kind === "uninstall") return [s("uncatalog"), ...backends(current).map((id) => s("remove", id))];
   const out: Step[] = [];
-  for (const id of backends(target)) out.push(s("grant", id), s("resources", id), s(kind === "rollback" ? "rollback" : "deploy", id));
+  const ids = backends(target);
+  if (kind === "rollback") for (const id of ids) out.push(s("grant", id), s("resources", id), s("rollback", id));
+  else if (ids.length === 1) out.push(s("resources", ids[0]), s("deploy", ids[0]));
+  else if (ids.length > 1) {
+    for (const id of ids) out.push(s("grant", id), s("resources", id), s("upload", id));
+    out.push(s("switch"));
+  }
   for (const id of removed) out.push(s("remove", id));
   out.push(s("catalog"));
   return out;
@@ -197,9 +210,8 @@ async function doStep(r: Run, step: Step): Promise<boolean> {
   const app = r.target.check.apps.find((a) => a.id === id);
   switch (step.name) {
     case "grant": {
-      const g = grantFor(r.plan, id, new Set(r.input.approve));
       const current = await admin.getGrant(id).catch(() => undefined);
-      await admin.putGrant(id, { app: toGrant(g.app), delegate: toGrant([...g.delegate, ...g.family]), offline: offlineRequested(app!), note: `${r.job.package_id} ${r.job.version}` }, current ? { ifMatch: current.revision } : {});
+      await admin.putGrant(id, grantInput(r, id), current ? { ifMatch: current.revision } : {});
       return true;
     }
     case "resources": {
@@ -216,22 +228,54 @@ async function doStep(r: Run, step: Step): Promise<boolean> {
       return true;
     }
     case "deploy": {
-      const decl = r.target.manifest.apps.find((a) => a.id === id)!;
-      const zip = r.target.files.get(decl.rootstock!)!;
-      const digest = await packageDigest(unpack(zip));
-      const history = await admin.listDeployments(id, { limit: 20 }).catch((e) => {
-        if (e instanceof RootstockApiError && e.code === "E_NOT_FOUND") return { items: [], active: null };
-        throw e;
-      });
+      const { zip, digest } = await backendPackage(r, id);
+      const history = await historyOf(admin, id);
       const active = history.items.find((d) => d.id === history.active);
+      const current = await admin.getGrant(id).catch(() => undefined);
       let deployment = active && active.digest === digest ? active : undefined;
-      if (!deployment) {
+      if (deployment) {
+        // The code is there already (a job run again): only the grant may be new.
+        await admin.putGrant(id, grantInput(r, id), current ? { ifMatch: current.revision } : {});
+      } else {
         await admin.putPackage(id, digest, zip as Uint8Array<ArrayBuffer>);
-        deployment = await admin.deploy(id, { digest, expectedActive: history.active });
+        deployment = await admin.deploy(id, { digest, expectedActive: history.active, grant: { ...grantInput(r, id), ifMatch: current?.revision ?? 0 }, requireGrant: grantsAll(r, id) });
         deployment = await waitActive(admin, id, deployment);
       }
-      await run(r.env.DB, "INSERT INTO app_deployments (tenant_id, app_id, package_version, deployment_id, digest, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET deployment_id = excluded.deployment_id, digest = excluded.digest, created_at = excluded.created_at", r.t.id, id, r.job.version, deployment.id, digest, Date.now());
+      await recordDeployment(r, id, deployment.id, digest);
       return true;
+    }
+    case "upload": {
+      const { zip, digest } = await backendPackage(r, id);
+      await admin.putPackage(id, digest, zip as Uint8Array<ArrayBuffer>);
+      // Decided before anything switches: a grant that lacks what the package needs fails the job here.
+      if (grantsAll(r, id)) {
+        const missing = (await admin.getPackageAuthRequests(id, digest)).missing;
+        const lacks = [...missing.app, ...missing.delegate].map((p) => `${p.resource} ${p.access.join(",")}`);
+        if (missing.offline) lacks.push("offline");
+        lacks.push(...missing.egress.map((h) => "egress " + h), ...missing.public.map((p) => "public " + p));
+        if (lacks.length) throw new HttpError(409, "E_SCOPE_NOT_GRANTED", `${id}: the grant lacks ${lacks.join("; ")}`, { appId: id, missing });
+      }
+      return true;
+    }
+    case "switch": {
+      const items: { appId: string; digest: string; expectedActive: string | null }[] = [];
+      const kept: { appId: string; deployment: string; digest: string }[] = [];
+      for (const appId of backends(r.target.check.apps)) {
+        const { digest } = await backendPackage(r, appId);
+        const history = await historyOf(admin, appId);
+        const active = history.items.find((d) => d.id === history.active);
+        if (active && active.digest === digest) kept.push({ appId, deployment: active.id, digest });
+        else items.push({ appId, digest, expectedActive: history.active });
+      }
+      if (items.length) {
+        let group = step.group ? await admin.getDeploymentGroup(step.group) : await admin.deployGroup({ items });
+        step.group = group.id;
+        await save(r);
+        group = await waitGroup(admin, group);
+        for (const it of group.items) await recordDeployment(r, it.appId, it.deployment, it.digest);
+      }
+      for (const k of kept) await recordDeployment(r, k.appId, k.deployment, k.digest);
+      return items.length > 0;
     }
     case "rollback": {
       const dep = await first<{ deployment_id: string }>(r.env.DB, "SELECT deployment_id FROM app_deployments WHERE tenant_id = ? AND app_id = ? AND package_version = ?", r.t.id, id, r.job.version);
@@ -257,6 +301,49 @@ async function doStep(r: Run, step: Step): Promise<boolean> {
   throw new HttpError(500, "E_INTERNAL", "unknown step " + step.name);
 }
 
+/** The grant of a backend as the plan and the administrator's decisions make it. */
+function grantInput(r: Run, id: string) {
+  const g = grantFor(r.plan, id, new Set(r.input.approve));
+  const app = r.target.check.apps.find((a) => a.id === id)!;
+  return { app: toGrant(g.app), delegate: toGrant([...g.delegate, ...g.family]), offline: offlineRequested(app), note: `${r.job.package_id} ${r.job.version}` };
+}
+
+/** Whether the grant gives the backend all it asks for: the administrator approved every item of it that needed approval. */
+function grantsAll(r: Run, id: string): boolean {
+  const approved = new Set(r.input.approve);
+  return r.plan.needsApproval.filter((n) => n.appId === id).every((n) => approved.has(`${n.appId} ${n.permission}`));
+}
+
+async function backendPackage(r: Run, id: string): Promise<{ zip: Uint8Array; digest: string }> {
+  const decl = r.target.manifest.apps.find((a) => a.id === id)!;
+  const zip = r.target.files.get(decl.rootstock!)!;
+  return { zip, digest: await packageDigest(unpack(zip)) };
+}
+
+async function historyOf(admin: Awaited<ReturnType<typeof adminClient>>, id: string) {
+  return admin.listDeployments(id, { limit: 20 }).catch((e) => {
+    if (e instanceof RootstockApiError && e.code === "E_NOT_FOUND") return { items: [], active: null };
+    throw e;
+  });
+}
+
+async function recordDeployment(r: Run, appId: string, deployment: string, digest: string): Promise<void> {
+  await run(r.env.DB, "INSERT INTO app_deployments (tenant_id, app_id, package_version, deployment_id, digest, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET deployment_id = excluded.deployment_id, digest = excluded.digest, created_at = excluded.created_at", r.t.id, appId, r.job.version, deployment, digest, Date.now());
+}
+
+/** Waits until every app of a deployment group switched, or none did. */
+async function waitGroup(admin: Awaited<ReturnType<typeof adminClient>>, g: DeploymentGroup): Promise<DeploymentGroup> {
+  const until = Date.now() + DEPLOY_WAIT_MS;
+  let cur = g;
+  while (cur.status === "running") {
+    if (Date.now() > until) throw new HttpError(504, "E_DEPLOY_TIMEOUT", `deployment group ${cur.id} is still running`);
+    await sleep(1000);
+    cur = await admin.getDeploymentGroup(cur.id);
+  }
+  if (cur.status === "failed") throw new HttpError(502, "E_DEPLOY_FAILED", `${cur.error?.appId ? cur.error.appId + ": " : ""}${cur.error?.message ?? "the deployment group failed"}`, { code: cur.error?.code, group: cur.id, ...(cur.error?.appId ? { appId: cur.error.appId } : {}) });
+  return cur;
+}
+
 function ignoreMissing(e: unknown): void {
   if (e instanceof RootstockApiError && (e.code === "E_NOT_FOUND" || e.code === "E_NO_DEPLOYMENT")) return;
   throw e;
@@ -278,7 +365,22 @@ export async function waitActive(admin: Awaited<ReturnType<typeof adminClient>>,
 async function compensate(r: Run): Promise<boolean> {
   const admin = await adminClient(r.env, r.t);
   let ok = true;
-  const changed = [...r.steps].reverse().filter((s) => (s.name === "deploy" || s.name === "rollback" || s.name === "grant") && (s.status === "done" || s.status === "failed"));
+  // A switched group goes back as a whole, before the apps' grants.
+  const sw = r.steps.find((x) => x.name === "switch" && x.status === "done" && x.group);
+  if (sw) {
+    const undo: Step = { name: "switchBack", status: "running" };
+    r.steps.push(undo);
+    try {
+      await waitGroup(admin, await admin.rollbackDeploymentGroup(sw.group!));
+      undo.status = "done";
+    } catch (e) {
+      undo.status = "failed";
+      undo.error = errorOf(e);
+      ok = false;
+    }
+    await save(r);
+  }
+  const changed = [...r.steps].reverse().filter((s) => (s.name === "deploy" || s.name === "rollback" || s.name === "grant" || s.name === "upload") && (s.status === "done" || s.status === "failed"));
   const seen = new Set<string>();
   for (const s of changed) {
     const id = s.appId!;
