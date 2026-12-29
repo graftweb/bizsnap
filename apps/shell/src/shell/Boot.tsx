@@ -72,7 +72,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
   const [dialogs] = useState(() => new DialogQueue());
   const [status] = useState(() => new AppStatusStore());
   const [widgets] = useState(() => new Map<string, WidgetFrame>());
-  const [notifications] = useState(() => new NotificationStore());
+  const [notifications] = useState(() => new NotificationStore(api));
   // Tokens for the apps' backends (rootstock.fetch), per calling app and target.
   const [tokens] = useState(() => new TokenCache((p) => api.rootstockToken(p)));
   const [router] = useState(() => createBrowserRouter(routes));
@@ -189,7 +189,8 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
         }
         case "notification": {
           const n = checkedNotification(e.data, indexRef.current);
-          if (!n || !notifications.add(n)) break;
+          const level = (e.data as { level?: unknown }).level;
+          if (!n || !notifications.add(n, typeof level === "string" ? level : "info")) break;
           toast(n.title, {
             description: n.body ? appNameRef.current(n.appId) + " · " + n.body : appNameRef.current(n.appId),
             ...(n.path ? { action: { label: tRef.current("notify.open"), onClick: () => void router.navigate(n.path!) } } : {}),
@@ -205,6 +206,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
           onSignedOut(ENDED[e.data.reason] ?? "session.ended");
           break;
         case "resync":
+          void notifications.load();
           broker.invalidate();
           tokens.invalidate();
           void reloadCatalog();
@@ -212,7 +214,9 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
           break;
       }
     };
-    return api.events(on);
+    const off = api.events(on);
+    void notifications.load();
+    return off;
   }, [host, api, broker, tokens, notifications, router, onSignedOut]);
 
   // CatalogSync: the app on screen first, then the rest.

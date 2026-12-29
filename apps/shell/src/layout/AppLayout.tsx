@@ -42,8 +42,8 @@ export function Page({ title, actions, children }: { title: string; actions?: Re
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto w-full max-w-6xl p-4 md:p-6">
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <h1 className="text-xl font-semibold">{title}</h1>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1 className="text-xl font-semibold whitespace-nowrap">{title}</h1>
           {actions}
         </div>
         {children}

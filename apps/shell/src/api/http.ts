@@ -1,7 +1,7 @@
 import type { PermissionResult } from "@bizsnap/sdk";
 import { shellBackend, TokenCache, type Backend } from "../graft/backend";
 import { eventStream } from "./events";
-import { PLATFORM_APP, PlatformPrefs, sendAudit } from "./platform";
+import { PLATFORM_APP, PlatformInbox, PlatformPrefs, sendAudit } from "./platform";
 import type { AppPermissions, Catalog, GrantRequest, Prefs, Session, ShellApi, TokenResponse } from "./types";
 import { DEFAULT_PREFS } from "./types";
 
@@ -36,7 +36,9 @@ export function httpApi(base = "/api"): ShellApi {
   const rootstockToken = (r: { azp?: string; target: string; narrow?: string }) => req<TokenResponse>("POST", "/rootstock-token", r);
   // The Shell's own tokens: for the platform app, without azp, or with the app an audit entry came from.
   const tokens = new TokenCache(rootstockToken);
-  const platform = new PlatformPrefs(shellBackend(tokens, { target: PLATFORM_APP }));
+  const platformBackend = shellBackend(tokens, { target: PLATFORM_APP });
+  const platform = new PlatformPrefs(platformBackend);
+  const inbox = new PlatformInbox(platformBackend);
   const auditBackends = new Map<string, Backend>();
 
   // Preferences live in the platform app. Where it cannot be reached (not deployed yet, the gateway down), they
@@ -80,6 +82,16 @@ export function httpApi(base = "/api"): ShellApi {
       if (usePlatform) await platform.save(prefs);
       return prefs;
     },
+    resetPrefs: async (keys) => {
+      const p = local.load();
+      if (keys.includes("dashboard")) delete p.dashboard;
+      if (keys.includes("sidebar")) {
+        p.pinned = [];
+        delete p.sidebarCollapsed;
+      }
+      local.save(p);
+      if (usePlatform) await platform.reset(keys);
+    },
     appPermissions: (appId) => req<AppPermissions>("GET", "/permissions?app=" + enc(appId)),
     checkPermissions: (app, permissions) => req<Record<string, boolean>>("POST", "/permissions/check", { app, permissions }),
     grant: (r: GrantRequest) => req<PermissionResult>("POST", "/permissions/grant", r),
@@ -91,6 +103,9 @@ export function httpApi(base = "/api"): ShellApi {
         if (!b) auditBackends.set(appId, (b = shellBackend(tokens, { azp: appId, target: PLATFORM_APP })));
         return b;
       }, entries),
+    inbox: (opts) => inbox.list(opts),
+    markRead: (ids) => inbox.markRead(ids),
+    deleteNotification: (id) => inbox.remove(id),
     events: (on) =>
       eventStream(base + "/events", (e) => {
         if (e.type === "permissions.changed") tokens.invalidate(e.data.app);

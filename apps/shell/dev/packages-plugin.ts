@@ -1,10 +1,11 @@
 /*
  * Development only: serves the example packages under dev/packages as a catalog, the way the host backend does:
- * /__dev/catalog.json and /__dev/packages/<appId>.graft, packed from the apps' files on each request.
+ * /__dev/catalog.json and /__dev/packages/<appId>.graft, packed from the apps' files on each request, and the
+ * packages' other files (widget config schemas) under /__dev/files/<packageId>/<path>.
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packDirectory } from "@graftweb/pack/node";
 import type { Plugin } from "vite";
@@ -14,6 +15,18 @@ const ROOT = fileURLToPath(new URL("./packages/", import.meta.url));
 interface Packed {
   catalog: unknown;
   files: Map<string, Uint8Array>;
+}
+
+const fileUrl = (id: string, path: string) => "/__dev/files/" + encodeURIComponent(id) + "/" + path.split("/").map(encodeURIComponent).join("/");
+
+/** A file of a package directory, or undefined for paths outside it. */
+async function packageFile(url: string): Promise<Uint8Array | undefined> {
+  const m = /^\/__dev\/files\/([^/?]+)\/([^?]+)$/.exec(url);
+  if (!m) return undefined;
+  const dir = join(ROOT, decodeURIComponent(m[1]!));
+  const file = normalize(join(dir, decodeURIComponent(m[2]!)));
+  if (!dir.startsWith(ROOT) || !file.startsWith(dir + sep)) return undefined;
+  return readFile(file).catch(() => undefined);
 }
 
 async function packAll(): Promise<Packed> {
@@ -38,7 +51,7 @@ async function packAll(): Promise<Packed> {
       requires: manifest.requires,
       apps,
       routes: manifest.routes ?? [],
-      widgets: manifest.widgets ?? [],
+      widgets: ((manifest.widgets ?? []) as { config?: { schema: string } }[]).map((w) => ({ ...w, ...(w.config ? { configSchemaUrl: fileUrl(manifest.id, w.config.schema) } : {}) })),
       shortcuts: manifest.shortcuts ?? [],
       delegated: manifest.delegated,
     });
@@ -56,6 +69,13 @@ export function devPackages(): Plugin {
         const url = req.url ?? "";
         if (!url.startsWith("/__dev/")) return next();
         try {
+          if (url.startsWith("/__dev/files/")) {
+            const bytes = await packageFile(url);
+            res.statusCode = bytes ? 200 : 404;
+            if (bytes) res.setHeader("content-type", "application/json");
+            res.end(bytes ? Buffer.from(bytes) : undefined);
+            return;
+          }
           const packed = await packAll();
           if (url === "/__dev/catalog.json") {
             res.setHeader("content-type", "application/json");

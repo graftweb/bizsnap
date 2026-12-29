@@ -1,9 +1,10 @@
 /*
  * What the Shell keeps in the platform app (bizsnap.platform): the user's preferences (GET /prefs, PUT /prefs/{key})
- * and the business audit entries apps report from their front ends (POST /audit).
+ * the user's inbox (GET /inbox, POST /inbox/read, DELETE /inbox/{id}) and the business audit entries apps report
+ * from their front ends (POST /audit).
  */
 import type { Backend } from "../graft/backend";
-import { DEFAULT_PREFS, type DashboardItem, type Prefs, type ShellAuditEntry, type ThemePreference } from "./types";
+import { DEFAULT_PREFS, type DashboardItem, type InboxPage, type PrefKey, type Prefs, type ShellAuditEntry, type ThemePreference } from "./types";
 
 export const PLATFORM_APP = "bizsnap.platform";
 
@@ -21,7 +22,6 @@ interface PrefValues {
   sidebar: { pinned: string[]; collapsed?: boolean };
   dashboard: { items: DashboardItem[] };
 }
-type PrefKey = keyof PrefValues;
 const KEYS: PrefKey[] = ["theme", "locale", "sidebar", "dashboard"];
 
 export class PlatformError extends Error {
@@ -83,14 +83,20 @@ export class PlatformPrefs {
       this.#revisions.set(r.key, r.revision);
       this.#saved.set(r.key, JSON.stringify(r.value));
     }
-    // What the administrator set up for the user's roles, where the user has nothing of their own yet.
+    // What the administrator set up for the user's roles (else the tenant), where the user has nothing of their
+    // own: remembered as saved, so that it is only written once the user changes it.
     for (const key of ["sidebar", "dashboard"] as const) {
       if (key in values) continue;
+      this.#saved.delete(key);
       const d = await this.backend
         .fetch("/prefs/defaults?key=" + key)
-        .then((r) => json<{ items: { value: unknown }[] }>(r))
+        .then((r) => json<{ items: { role?: string | null; value: unknown }[] }>(r))
         .catch(() => undefined);
-      if (d?.items[0]) values[key] = d.items[0].value;
+      const item = d?.items.find((i) => i.role) ?? d?.items.find((i) => !i.role);
+      if (item) {
+        values[key] = item.value;
+        this.#saved.set(key, JSON.stringify(toValues(prefsFrom({ [key]: item.value }))[key]));
+      }
     }
     return prefsFrom(values);
   }
@@ -105,9 +111,13 @@ export class PlatformPrefs {
     return prefs;
   }
 
-  /** The keys another session changed: read again. */
-  async reload(): Promise<Prefs> {
-    return this.load();
+  /** Drops the user's own values of these keys. */
+  async reset(keys: PrefKey[]): Promise<void> {
+    for (const key of keys) {
+      await done(await this.backend.fetch("/prefs/" + key, { method: "DELETE" }));
+      this.#revisions.delete(key);
+      this.#saved.delete(key);
+    }
   }
 
   async #put(key: string, value: unknown, body: string): Promise<void> {
@@ -132,6 +142,35 @@ export class PlatformPrefs {
     const rec = await json<PrefRecord>(res);
     this.#revisions.set(key, rec.revision);
     this.#saved.set(key, body);
+  }
+}
+
+async function done(res: Response): Promise<void> {
+  await res.body?.cancel();
+  if (!res.ok && res.status !== 404) throw new PlatformError(res.status, "HTTP " + res.status);
+}
+
+/** The user's notifications in the platform app. */
+export class PlatformInbox {
+  constructor(private readonly backend: Backend) {}
+
+  async list(opts: { unread?: boolean; limit?: number; cursor?: string } = {}): Promise<InboxPage> {
+    const q = new URLSearchParams();
+    if (opts.unread) q.set("unread", "1");
+    if (opts.limit) q.set("limit", String(opts.limit));
+    if (opts.cursor) q.set("cursor", opts.cursor);
+    const qs = q.toString();
+    return json<InboxPage>(await this.backend.fetch("/inbox" + (qs ? "?" + qs : "")));
+  }
+
+  async markRead(ids: string[] | "all"): Promise<void> {
+    if (ids !== "all" && ids.length === 0) return;
+    const body = ids === "all" ? { all: true } : { ids };
+    await done(await this.backend.fetch("/inbox/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+  }
+
+  async remove(id: string): Promise<void> {
+    await done(await this.backend.fetch("/inbox/" + encodeURIComponent(id), { method: "DELETE" }));
   }
 }
 

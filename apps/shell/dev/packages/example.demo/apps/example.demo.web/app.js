@@ -24,8 +24,15 @@ function render() {
   const path = location.pathname;
   let m;
   if (path.startsWith("/widgets/summary")) {
+    // A widget gets its placement's settings in the context's params.
+    const config = app?.context.params?.config ?? {};
+    const label = typeof config.label === "string" && config.label ? config.label : "Items";
+    const count = Number.isInteger(config.count) ? config.count : 3;
     view.className = "widget";
-    view.innerHTML = '<span class="muted">Items</span><strong data-testid="widget-count">3</strong>';
+    view.innerHTML = '<span class="muted" data-testid="widget-label"></span><strong data-testid="widget-count"></strong>';
+    view.querySelector("[data-testid=widget-label]").textContent = label;
+    view.querySelector("[data-testid=widget-count]").textContent = String(count);
+    app?.call("host", "bizsnap.widget.setBadge", config.badge ? String(count) : null).catch(() => {});
     return;
   }
   view.className = "";
@@ -80,7 +87,11 @@ try {
   app = await connect();
   app.setTitle(document.title);
   applyTheme(app.context);
-  app.onContext(applyTheme);
+  app.onContext((ctx) => {
+    applyTheme(ctx);
+    if (location.pathname.startsWith("/widgets/")) render();
+  });
+  render();
   app.ready();
 } catch (e) {
   console.warn("demo: not connected to a host", e);
