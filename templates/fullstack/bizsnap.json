@@ -1,0 +1,75 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@bizsnap/manifest@0/schema/bizsnap.v1.json",
+  "bizsnap": 1,
+  "id": "example.inventory",
+  "version": "0.1.0",
+  "name": {
+    "zh-CN": "库存",
+    "en": "Inventory"
+  },
+  "description": {
+    "zh-CN": "库存示例：前端页面与 Rootstock 后端",
+    "en": "An example: pages and their Rootstock backend"
+  },
+  "requires": {
+    "bizsnap": "^1.0",
+    "designTokens": "^1"
+  },
+  "apps": [
+    {
+      "id": "example.inventory.web",
+      "graft": "apps/example.inventory.web.graft",
+      "rootstock": "backends/example.inventory.web.rootstock"
+    }
+  ],
+  "routes": [
+    {
+      "path": "/inventory",
+      "app": "example.inventory.web"
+    }
+  ],
+  "shortcuts": [
+    {
+      "id": "inventory",
+      "title": {
+        "zh-CN": "库存",
+        "en": "Inventory"
+      },
+      "path": "/inventory"
+    }
+  ],
+  "delegated": {
+    "app:bizsnap.platform:notify.send": {
+      "reason": {
+        "zh-CN": "库存不足或有人请求补货时通知物料负责人",
+        "en": "Tell an item's owner when its stock runs low or someone asks to restock it"
+      }
+    },
+    "app:bizsnap.platform:audit.write": {
+      "reason": {
+        "zh-CN": "记录库存调整",
+        "en": "Record stock corrections"
+      }
+    }
+  },
+  "roles": {
+    "inventory.viewer": {
+      "name": {
+        "zh-CN": "库存查看",
+        "en": "Inventory viewer"
+      },
+      "permissions": [
+        "app:example.inventory.web:stock.read"
+      ]
+    },
+    "inventory.keeper": {
+      "name": {
+        "zh-CN": "库管员",
+        "en": "Stock keeper"
+      },
+      "permissions": [
+        "app:example.inventory.web:*"
+      ]
+    }
+  }
+}
