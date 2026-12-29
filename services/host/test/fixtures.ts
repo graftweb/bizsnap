@@ -2,7 +2,8 @@
 import { strToU8, zipSync } from "fflate";
 import { pack, type BizSnapManifest } from "@bizsnap/manifest";
 
-const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
+// A fixed time: the same files make the same bytes (ZIP entries carry their time), whenever the test runs.
+const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])), { mtime: new Date("1980-01-01T00:00:00Z") });
 
 export interface FixtureApp {
   id: string;
