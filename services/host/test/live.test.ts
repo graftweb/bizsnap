@@ -56,6 +56,13 @@ describe("platform app", () => {
     expect(r.status).toBe(200);
     expect(h.rootstock.apps.get("bizsnap.platform")!.deployments.length).toBe(before);
   });
+
+  it("tells whether the tenant runs the bundled one", async () => {
+    const r = await h.request("/api/operator/tenants/acme/platform", { headers: { authorization: "Bearer operator-key" } });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ bundled: { version: "1.0.0" }, active: { deployment: h.rootstock.apps.get("bizsnap.platform")!.active }, upToDate: true });
+    expect(r.json.active.digest).toBe(r.json.bundled.digest);
+  });
 });
 
 describe("host API", () => {

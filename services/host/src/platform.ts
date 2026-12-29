@@ -19,20 +19,47 @@ export const PLATFORM_PACKAGE_ID = "bizsnap";
 
 export type PlatformPackage = () => Promise<Uint8Array>;
 
-export async function installPlatform(env: Env, t: TenantRow, zip: Uint8Array): Promise<{ version: string; deployment: string }> {
+async function readPlatform(zip: Uint8Array) {
   const files = unpack(zip);
   const raw = files.get("rootstock.json");
   if (!raw) throw new HttpError(500, "E_INTERNAL", "the platform package has no rootstock.json");
   const manifest = JSON.parse(new TextDecoder().decode(raw)) as { id: string; version: string; auth?: { scopes?: Record<string, unknown>; requests?: { app?: string[] } } };
   if (manifest.id !== PLATFORM_APP) throw new HttpError(500, "E_INTERNAL", "the platform package is not " + PLATFORM_APP);
-  const admin = await adminClient(env, t);
-  const current = await admin.getGrant(PLATFORM_APP).catch(() => undefined);
-  await admin.putGrant(PLATFORM_APP, { app: toGrant(manifest.auth?.requests?.app ?? []), delegate: [], offline: false, note: "platform" }, current ? { ifMatch: current.revision } : {});
-  const digest = await packageDigest(files);
-  const history = await admin.listDeployments(PLATFORM_APP, { limit: 5 }).catch((e) => {
+  return { files, manifest, digest: await packageDigest(files) };
+}
+
+async function deploymentsOf(env: Env, t: TenantRow) {
+  return (await adminClient(env, t)).listDeployments(PLATFORM_APP, { limit: 5 }).catch((e) => {
     if (e instanceof RootstockApiError && e.code === "E_NOT_FOUND") return { items: [], active: null };
     throw e;
   });
+}
+
+export interface PlatformStatus {
+  bundled: { version: string; digest: string };
+  active: { deployment: string; version: string; digest: string } | null;
+  /** The active deployment runs the bundled package. */
+  upToDate: boolean;
+}
+
+/** Whether the tenant runs the platform app this build bundles. */
+export async function platformStatus(env: Env, t: TenantRow, zip: Uint8Array): Promise<PlatformStatus> {
+  const { manifest, digest } = await readPlatform(zip);
+  const history = await deploymentsOf(env, t);
+  const d = history.items.find((x) => x.id === history.active);
+  return {
+    bundled: { version: manifest.version, digest },
+    active: d ? { deployment: d.id, version: d.version, digest: d.digest } : null,
+    upToDate: d?.digest === digest,
+  };
+}
+
+export async function installPlatform(env: Env, t: TenantRow, zip: Uint8Array): Promise<{ version: string; deployment: string }> {
+  const { files, manifest, digest } = await readPlatform(zip);
+  const admin = await adminClient(env, t);
+  const current = await admin.getGrant(PLATFORM_APP).catch(() => undefined);
+  await admin.putGrant(PLATFORM_APP, { app: toGrant(manifest.auth?.requests?.app ?? []), delegate: [], offline: false, note: "platform" }, current ? { ifMatch: current.revision } : {});
+  const history = await deploymentsOf(env, t);
   let deployment = history.items.find((d) => d.id === history.active && d.digest === digest);
   if (!deployment) {
     await admin.putPackage(PLATFORM_APP, digest, zip as Uint8Array<ArrayBuffer>);

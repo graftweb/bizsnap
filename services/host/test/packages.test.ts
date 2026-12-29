@@ -47,6 +47,17 @@ describe("upload and plan", () => {
     expect((await upload(crm("1.0.0", { code: "export default {}" }))).status).toBe(409);
   });
 
+  it("are deleted with their tenant", async () => {
+    await upload(crm());
+    const r = await h.request("/api/operator/tenants/acme", { method: "DELETE", headers: { authorization: "Bearer operator-key" }, origin: null });
+    expect(r.status).toBe(204);
+    expect((await h.env.PACKAGES.list({ prefix: "t/acme/" })).objects).toEqual([]);
+    expect(await h.env.DB.prepare("SELECT count(*) AS n FROM package_versions").first()).toEqual({ n: 0 });
+    expect((await h.createTenant()).status).toBe(201);
+    root = (await h.login("root", PASSWORD)).cookie;
+    expect((await h.request("/api/admin/packages", { cookie: root })).json.items).toEqual([]);
+  });
+
   it("refuses broken packages", async () => {
     const r = await upload(new TextEncoder().encode("not a zip"));
     expect(r.status).toBe(422);

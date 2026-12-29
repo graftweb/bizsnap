@@ -32,6 +32,13 @@ describe("operator", () => {
   it("refuses an existing tenant", async () => {
     expect((await h.createTenant()).status).toBe(409);
   });
+
+  it("answers health checks", async () => {
+    expect(await h.request("/api/health", { headers: { "x-bizsnap-tenant": "nobody" } })).toMatchObject({ status: 200, json: { ok: true } });
+    expect((await h.request("/api/operator/health")).status).toBe(401);
+    const r = await h.request("/api/operator/health", { headers: { authorization: "Bearer operator-key" } });
+    expect(r).toMatchObject({ status: 200, json: { ok: true, checks: { db: "ok", packages: "ok", rootstock: "ok" } } });
+  });
 });
 
 describe("sessions", () => {

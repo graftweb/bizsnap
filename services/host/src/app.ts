@@ -38,6 +38,11 @@ export function createApp(options: AppOptions = {}) {
   });
   app.notFound((c) => errorResponse(notFound("no such endpoint"), c.get("requestId")));
 
+  // For load balancers and deploy checks: no tenant, no secrets, only whether D1 answers.
+  app.get("/api/health", async (c) => {
+    const ok = await c.env.DB.prepare("SELECT 1").first().then(() => true, () => false);
+    return c.json({ ok }, ok ? 200 : 503);
+  });
   app.route("/api/operator", operatorRoutes(options.platformPackage));
   app.route("/host/v1", hostApiRoutes);
 

@@ -6,7 +6,7 @@ import { all, first, stmt } from "../db.js";
 import { HttpError, conflict, notFound, unauthenticated } from "../errors.js";
 import { jsonBody } from "../middleware.js";
 import { DEFAULT_SETTINGS, getTenantRow, iso, tenantInfo, type TenantRow } from "../model.js";
-import { installPlatform, type PlatformPackage } from "../platform.js";
+import { installPlatform, platformStatus, type PlatformPackage } from "../platform.js";
 import { ADMIN_PERMISSION } from "../rbac.js";
 import { adminClient, call, dropClients, HOST_SCOPES, issuerOf, operatorClient } from "../rootstock.js";
 import { publicOrigin } from "../tenant.js";
@@ -31,6 +31,25 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     const m = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "");
     if (!c.env.OPERATOR_KEY || !m || !sameKey(m[1]!, c.env.OPERATOR_KEY)) throw unauthenticated("the operator key is required");
     await next();
+  })
+  // What a deployment needs to work: D1, R2, and Rootstock with its operator key. 503 when something fails.
+  .get("/health", async (c) => {
+    const check = (p: Promise<unknown>) => p.then(() => "ok", (e: unknown) => (e as Error)?.message ?? String(e));
+    const [db, packages, rootstock] = await Promise.all([
+      check(c.env.DB.prepare("SELECT 1 FROM tenants LIMIT 1").all()),
+      check(c.env.PACKAGES.head("health")),
+      // A tenant that does not exist: E_NOT_FOUND shows the gateway is there and takes the operator key.
+      check(
+        Promise.resolve()
+          .then(() => operatorClient(c.env).getTenant("bizsnap-health-probe"))
+          .catch((e) => {
+            if (!(e instanceof RootstockApiError && e.code === "E_NOT_FOUND")) throw e;
+          }),
+      ),
+    ]);
+    const checks = { db, packages, rootstock };
+    const ok = Object.values(checks).every((v) => v === "ok");
+    return c.json({ ok, checks }, ok ? 200 : 503);
   })
   .post("/tenants", async (c) => {
     const b = object(await jsonBody(c));
@@ -88,6 +107,12 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     if (!platformPackage) throw new HttpError(501, "E_UNSUPPORTED", "this build has no platform package");
     return c.json(await installPlatform(c.env, t, await platformPackage()));
   })
+  .get("/tenants/:id/platform", async (c) => {
+    const t = await getTenantRow(c.env.DB, c.req.param("id"));
+    if (!t) throw notFound("no such tenant");
+    if (!platformPackage) throw new HttpError(501, "E_UNSUPPORTED", "this build has no platform package");
+    return c.json(await call(platformStatus(c.env, t, await platformPackage())));
+  })
   .get("/tenants", async (c) => {
     const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50));
     const cursor = c.req.query("cursor") ?? "";
@@ -103,8 +128,16 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     } catch (e) {
       if (!(e instanceof RootstockApiError && e.code === "E_NOT_FOUND")) throw new HttpError(502, "E_UPSTREAM", "Rootstock did not delete the tenant: " + (e as Error).message);
     }
-    await c.env.DB.batch(["pretrusted", "consents", "audit", "login_failures", "sessions", "user_roles", "users", "roles", "apps"].map((table) => stmt(c.env.DB, `DELETE FROM ${table} WHERE tenant_id = ?`, id)).concat(stmt(c.env.DB, "DELETE FROM tenants WHERE id = ?", id)));
+    const tables = ["jobs", "app_deployments", "catalog_apps", "installs", "package_versions", "packages", "user_org_units", "org_units", "pretrusted", "consents", "audit", "login_failures", "sessions", "user_roles", "users", "roles", "apps"];
+    await c.env.DB.batch(tables.map((table) => stmt(c.env.DB, `DELETE FROM ${table} WHERE tenant_id = ?`, id)).concat(stmt(c.env.DB, "DELETE FROM tenants WHERE id = ?", id)));
     dropClients(id);
+    // Its packages, front ends and files.
+    let cursor: string | undefined;
+    do {
+      const page = await c.env.PACKAGES.list({ prefix: `t/${id}/`, limit: 1000, ...(cursor ? { cursor } : {}) });
+      if (page.objects.length) await c.env.PACKAGES.delete(page.objects.map((o) => o.key));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
     return c.body(null, 204);
   });
 
