@@ -3,7 +3,7 @@
  * out), and reading back a version with its check result.
  */
 import { checkPackage as checkGraft } from "@graftweb/pack";
-import { checkPackage, sha256Digest, unpack, type BizSnapManifest, type CheckedApp, type CheckResult, type PackageFiles } from "@bizsnap/manifest";
+import { checkPackage, sha256Digest, unpack, UnpackError, UNPACK_LIMITS, type BizSnapManifest, type CheckedApp, type CheckResult, type PackageFiles } from "@bizsnap/manifest";
 import type { Env } from "../env.js";
 import { all, first, json, run, stmt } from "../db.js";
 import { conflict, HttpError, notFound } from "../errors.js";
@@ -51,7 +51,8 @@ export async function storePackage(env: Env, tenantId: string, zip: Uint8Array, 
   let files: PackageFiles;
   try {
     files = unpack(zip);
-  } catch {
+  } catch (e) {
+    if (e instanceof UnpackError) throw new HttpError(422, "E_PACKAGE_INVALID", "the package cannot be unpacked: " + e.message, { issues: [] });
     throw new HttpError(422, "E_PACKAGE_INVALID", "the body is not a .bizsnap (ZIP) file", { issues: [] });
   }
   const check = await checkPackage(files);
@@ -69,7 +70,8 @@ export async function storePackage(env: Env, tenantId: string, zip: Uint8Array, 
     const decl = m.apps.find((x) => x.id === a.id)!;
     const entry: VersionApps[string] = {};
     if (decl.graft) {
-      const g = await checkGraft(files.get(decl.graft)!);
+      // A front end may not unpack to more than the whole package may.
+      const g = await checkGraft(files.get(decl.graft)!, { limits: { maxFiles: UNPACK_LIMITS.maxEntries, maxTotalSize: UNPACK_LIMITS.maxBytes, maxFileSize: UNPACK_LIMITS.maxBytes } });
       if (!g.ok) throw new HttpError(422, "E_PACKAGE_INVALID", `${decl.graft} is not a valid Graft package`, { issues: g.issues.map((i) => ({ ...i, path: `${decl.graft}:${i.path}` })) });
       const key = graftKey(tenantId, a.id, g.index.version, g.index.contentHash);
       await env.PACKAGES.put(key, files.get(decl.graft)!, { httpMetadata: { contentType: "application/vnd.graft.package+zip" } });

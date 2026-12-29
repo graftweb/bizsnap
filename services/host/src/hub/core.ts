@@ -33,6 +33,8 @@ export const KEEP_MS = 5 * 60_000;
 export const MAX_CONNECTION_MS = 10 * 60_000;
 export const PING_MS = 25_000;
 const MAX_KEPT = 2000;
+/** Open streams per user (tabs, devices); a new one beyond closes the oldest. */
+export const MAX_PER_USER = 8;
 
 const encoder = new TextEncoder();
 
@@ -56,6 +58,8 @@ export class HubCore {
   /** Opens the stream of a session; an earlier connection of the same session is closed. */
   connect(userId: string, session: string, lastEventId?: string): ReadableStream<Uint8Array> {
     this.connections.get(session)?.close();
+    const mine = [...this.connections.values()].filter((c) => c.userId === userId).sort((a, b) => a.openedAt - b.openedAt);
+    for (const c of mine.slice(0, Math.max(0, mine.length - MAX_PER_USER + 1))) c.close();
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const conn: Connection = {
       userId,

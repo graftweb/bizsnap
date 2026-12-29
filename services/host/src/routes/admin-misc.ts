@@ -55,6 +55,7 @@ export const adminMiscRoutes = new Hono<AppEnv>()
   })
   .delete("/defaults/:key", async (c) => {
     const key = c.req.param("key");
+    if (!PREF_KEY.test(key)) throw invalid("not a preference key");
     const role = c.req.query("role") ?? "";
     const res = await relay(await asHost(c.env, c.get("tenant"), PLATFORM_APP, "/defaults/" + key + "?role=" + encodeURIComponent(role), { method: "DELETE" }));
     await audit(c, c.get("tenant").id, { action: "defaults.delete", target: { type: "preference", id: key }, data: { role } });

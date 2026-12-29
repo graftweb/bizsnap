@@ -53,6 +53,16 @@ export function localized(b: Body, key: string, optional = false): string | Reco
 }
 
 export const TENANT_ID = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/**
+ * Subdomains that are no tenant: kept for the service itself (the operator's address, a web site, mail, name
+ * servers), and names users could take for an official page.
+ */
+export const RESERVED_TENANT_IDS: ReadonlySet<string> = new Set([
+  "www", "ops", "api", "admin", "app", "apps", "auth", "login", "account", "accounts", "id", "sso",
+  "static", "assets", "cdn", "media", "files", "img", "status", "health", "docs", "help", "support", "blog",
+  "mail", "email", "smtp", "imap", "pop", "mx", "ns", "ns1", "ns2", "dns", "ftp", "vpn",
+  "bizsnap", "graft", "rootstock", "host", "platform", "root", "system", "internal", "security",
+]);
 export const LOGIN = /^[a-z0-9][a-z0-9._@+-]{0,127}$/;
 export const ROLE_ID = /^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/;
 export const MIN_PASSWORD = 10;

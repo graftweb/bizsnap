@@ -2,7 +2,7 @@ import type { Env } from "./env.js";
 import { HttpError, notFound } from "./errors.js";
 import { first } from "./db.js";
 import type { TenantRow } from "./model.js";
-import { TENANT_ID } from "./validate.js";
+import { RESERVED_TENANT_IDS, TENANT_ID } from "./validate.js";
 
 /** The tenant a request is for, from its host name, a development header, or the single tenant. */
 export function tenantIdOf(env: Env, request: Request): string | undefined {
@@ -12,7 +12,7 @@ export function tenantIdOf(env: Env, request: Request): string | undefined {
     const base = (env.BASE_DOMAIN ?? "").toLowerCase().replace(/^\./, "");
     if (!base || !host.endsWith("." + base)) return undefined;
     const label = host.slice(0, -(base.length + 1));
-    return TENANT_ID.test(label) ? label : undefined;
+    return TENANT_ID.test(label) && !RESERVED_TENANT_IDS.has(label) ? label : undefined;
   }
   if (mode === "header") {
     const h = request.headers.get("x-bizsnap-tenant")?.trim().toLowerCase();
