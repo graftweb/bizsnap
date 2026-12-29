@@ -1,4 +1,4 @@
-import { createHost, type GraftHost } from "@graftweb/host";
+import { createHost, DEFAULT_RUNTIME_ORIGIN, type GraftHost } from "@graftweb/host";
 import { runtimeOrigin } from "virtual:graft/runtime";
 import type { CatalogIndex } from "../catalog";
 import { shellPolicy } from "./policy";
@@ -20,11 +20,13 @@ export function maxLiveInstances(): number {
 /** The Graft host of the Shell: the runtime origin, the Shell's access rules and the context apps see. */
 export function createShellHost(o: ShellHostOptions): Promise<GraftHost> {
   const policy = shellPolicy(o.index);
-  const origin = (import.meta.env.VITE_GRAFT_RUNTIME as string | undefined) || runtimeOrigin;
+  // VITE_GRAFT_RUNTIME, else the dev server's {app}.localhost in development and the public runtime origin in a build.
+  // The host backend's CSP (GRAFT_RUNTIME_ORIGIN) must name the same one.
+  const origin = (import.meta.env.VITE_GRAFT_RUNTIME as string | undefined) || runtimeOrigin || DEFAULT_RUNTIME_ORIGIN;
   const salt = import.meta.env.VITE_GRAFT_ORIGIN_SALT as string | undefined;
   return createHost({
     name: "BizSnap",
-    ...(origin || salt ? { runtime: { ...(origin ? { origin } : {}), ...(salt ? { originSalt: salt } : {}) } } : {}),
+    runtime: { origin, ...(salt ? { originSalt: salt } : {}) },
     theme: o.theme,
     locale: o.locale,
     policy: {

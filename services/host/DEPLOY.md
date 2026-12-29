@@ -29,6 +29,7 @@ npx wrangler r2 bucket create bizsnap-packages
 | `vars.ROOTSTOCK_URL` | Rootstock 网关地址（它同时是令牌的 issuer，部署后不要再改） |
 | `vars.ISSUER_BASE` | `"https://<BASE_DOMAIN>"`：各租户断言的 issuer 为 `<ISSUER_BASE>/t/<tenant>`，登记后不要再改 |
 | `vars.DEFAULT_TENANT`、`vars.PUBLIC_URL` | SaaS 下不使用，可以删掉 |
+| `vars.GRAFT_RUNTIME_ORIGIN` | 应用运行的 Graft runtime 来源模板，默认 `https://{app}.graftrun.top`；自建 runtime 时改成它的模板。Shell 页面的 CSP `frame-src` 由它得出，Shell 构建时的 `VITE_GRAFT_RUNTIME` 要与它一致 |
 
 再加上通配路由（并在 DNS 中添加一条代理的通配记录 `*`，指向任意地址，例如 AAAA `100::`）：
 

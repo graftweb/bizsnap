@@ -70,7 +70,7 @@ In the browser console, `__bizsnapMock.push({ type, data })` simulates an event 
 |---|---|
 | `VITE_BIZSNAP_API` | `mock` (default in development) or `http` (default in builds): the host backend at `/api` |
 | `BIZSNAP_HOST_URL` | with `VITE_BIZSNAP_API=http`, the dev server proxies `/api` to this host backend |
-| `VITE_GRAFT_RUNTIME` | the origin of the Graft runtime, when it is not served by this origin |
+| `VITE_GRAFT_RUNTIME` | the Graft runtime's origin template; default: the dev server's in development, `https://{app}.graftrun.top` in builds. The host backend's `GRAFT_RUNTIME_ORIGIN` must be the same |
 | `VITE_GRAFT_ORIGIN_SALT` | the salt of the per-app origins |
 
 ## Tests
@@ -80,7 +80,23 @@ npm test                             # unit tests (from the repository root)
 npm run e2e -w @bizsnap/shell        # end-to-end tests: desktop Chromium and a phone (Playwright)
 ```
 
-The end-to-end tests start the dev server themselves. Install the browser once with `npx playwright install chromium`.
+The end-to-end tests start the dev server themselves and run in Chromium, Firefox, WebKit and phones (Chromium and
+WebKit); `--project chromium` picks one. Install the browsers once with `npx playwright install chromium firefox webkit`.
+
+`npm run e2e:prod -w @bizsnap/shell` checks the production build (with the in-browser backend): its apps on the public
+runtime origin `https://{app}.graftrun.top` and the page's security headers as the host backend sends them
+(`services/host/src/shell-headers.ts`). It needs the network; behind a TLS-intercepting proxy, set
+`PW_IGNORE_HTTPS_ERRORS=1`.
+
+## Production
+
+- The host backend serves the build (`ASSETS`); its Worker answers `index.html` and adds the page's headers: a CSP
+  (`script-src 'self'`, no inline scripts; `frame-src` the runtime only; `connect-src` the Shell and the Rootstock
+  gateway; `frame-ancestors 'none'`), COOP/CORP `same-origin`, `Permissions-Policy` delegating camera, microphone,
+  geolocation, fullscreen and clipboard to the runtime only, and HSTS. `public/_headers` gives `/assets/*` an immutable
+  cache.
+- App frames: Graft's sandbox (`allow-scripts allow-same-origin`, forms, modals, popups and downloads only when the
+  app was granted them; never top navigation), `referrerpolicy="no-referrer"`, `allow` from the app's browser grants.
 
 ## Layout
 

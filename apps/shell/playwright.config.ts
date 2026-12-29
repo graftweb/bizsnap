@@ -13,7 +13,10 @@ export default defineConfig({
   use: { baseURL: "http://localhost:" + PORT, trace: "retain-on-failure" },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /mobile\.spec\.ts/ },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testIgnore: /mobile\.spec\.ts/ },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: /mobile\.spec\.ts/ },
     { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /mobile\.spec\.ts/ },
+    { name: "mobile-webkit", use: { ...devices["iPhone 14"] }, testMatch: /mobile\.spec\.ts/ },
   ],
   webServer: {
     command: "npx vite --port " + PORT,

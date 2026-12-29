@@ -153,8 +153,15 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     createShellHost({ index: () => indexRef.current, theme: { mode: theme, tokens: themeTokens }, locale }).then(
       (h) => {
         created = h;
-        if (!live) return void h.dispose();
+        // Graft's debug handle (globalThis.__GRAFT__, the last host created), for the console and the end-to-end
+        // tests: the live host, not one that StrictMode's second run disposed.
+        const debug = globalThis as { __GRAFT__?: unknown };
+        if (!live) {
+          if (import.meta.env.DEV && debug.__GRAFT__ === h && hostRef.current) debug.__GRAFT__ = hostRef.current;
+          return void h.dispose();
+        }
         hostRef.current = h;
+        if (import.meta.env.DEV) debug.__GRAFT__ = h;
         setHost(h);
       },
       (e: unknown) => live && setFailure(e),
