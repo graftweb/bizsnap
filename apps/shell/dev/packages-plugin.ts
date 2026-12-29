@@ -20,7 +20,7 @@ interface Packed {
 const fileUrl = (id: string, path: string) => "/__dev/files/" + encodeURIComponent(id) + "/" + path.split("/").map(encodeURIComponent).join("/");
 
 /** A file of a package directory, or undefined for paths outside it. */
-async function packageFile(url: string): Promise<Uint8Array | undefined> {
+export async function packageFile(url: string): Promise<Uint8Array | undefined> {
   const m = /^\/__dev\/files\/([^/?]+)\/([^?]+)$/.exec(url);
   if (!m) return undefined;
   const dir = join(ROOT, decodeURIComponent(m[1]!));
@@ -29,7 +29,7 @@ async function packageFile(url: string): Promise<Uint8Array | undefined> {
   return readFile(file).catch(() => undefined);
 }
 
-async function packAll(): Promise<Packed> {
+export async function packAll(): Promise<Packed> {
   const files = new Map<string, Uint8Array>();
   const packages = [];
   for (const dir of (await readdir(ROOT, { withFileTypes: true })).filter((d) => d.isDirectory())) {

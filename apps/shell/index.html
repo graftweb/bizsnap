@@ -5,17 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <title>BizSnap</title>
-    <script>
-      // Apply the theme before the first paint: the saved preference, else the system's.
-      (function () {
-        try {
-          var p = localStorage.getItem("bizsnap.theme");
-          var dark = p === "dark" || (p !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-          document.documentElement.classList.toggle("dark", dark);
-          document.documentElement.style.colorScheme = dark ? "dark" : "light";
-        } catch (e) {}
-      })();
-    </script>
+    <!-- The theme before the first paint; a file, not inline, for the page's CSP (script-src 'self'). -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

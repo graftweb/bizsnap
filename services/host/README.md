@@ -36,6 +36,8 @@ curl -X POST localhost:8790/api/operator/tenants \
 
 开发模式（`TENANT_MODE=header`）下，租户取请求头 `X-BizSnap-Tenant`，缺省为 `DEFAULT_TENANT`。Shell 由 Vite 在另一个端口提供时，把它的 origin 写进 `SHELL_ORIGINS`（逗号分隔），否则写请求会被 CSRF 检查拒绝。
 
+Shell 的页面（`index.html` 及 SPA 回退）经 Worker 返回时带上安全响应头（CSP、COOP/CORP、Permissions-Policy、HSTS，见 `src/shell-headers.ts`），`/assets/*` 直接由静态资源提供。CSP 的 `frame-src` 取自 `GRAFT_RUNTIME_ORIGIN`。
+
 ## 部署
 
 1. `wrangler d1 create bizsnap-host`，把 id 写进 `wrangler.jsonc`；`wrangler r2 bucket create bizsnap-packages`。安装任务由 Durable Object `Installer`（每个租户一个）在 alarm 中执行，`wrangler.jsonc` 已经声明了它。

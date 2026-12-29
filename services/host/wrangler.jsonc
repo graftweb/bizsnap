@@ -22,9 +22,9 @@
     { "tag": "v1", "new_sqlite_classes": ["Installer"] },
     { "tag": "v2", "new_sqlite_classes": ["Hub"] }
   ],
-  // The Shell (apps/shell, built by npm run build). The Worker runs first for the API, the rest are static files with
-  // index.html for every other path (the Shell's router binds them).
-  "assets": { "directory": "../../apps/shell/dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/host/*"] },
+  // The Shell (apps/shell, built by npm run build). The Worker runs first for the API and the Shell's page (index.html
+  // for every Shell path, with its security headers); the hashed files under /assets/ are served directly.
+  "assets": { "directory": "../../apps/shell/dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/*", "!/assets/*"] },
   // The platform app's package, built by npm run build (platform/bizsnap-platform), bundled into the Worker.
   "rules": [{ "type": "Data", "globs": ["**/*.rootstock"], "fallthrough": false }],
   "vars": {
@@ -36,7 +36,9 @@
     "ROOTSTOCK_URL": "http://localhost:8787",
     "ISSUER_BASE": "http://localhost:8790",
     // The Shell's URL in "single" and "header" modes.
-    "PUBLIC_URL": "http://localhost:8790"
+    "PUBLIC_URL": "http://localhost:8790",
+    // The Graft runtime origin of the Shell's apps (the CSP of its page); the same as the Shell's VITE_GRAFT_RUNTIME.
+    "GRAFT_RUNTIME_ORIGIN": "https://{app}.graftrun.top"
   }
   // Secrets: ROOTSTOCK_OPERATOR_KEY, OPERATOR_KEY, KEY_ENCRYPTION_KEY (wrangler secret put …; .dev.vars locally).
 }

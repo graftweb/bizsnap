@@ -1,9 +1,11 @@
-import { Audit, Nav, Perm, Ui, User, Widget, type ConfirmOptions, type NavOptions, type ShortcutInfo, type ToastOptions, type UserInfo } from "@bizsnap/sdk";
+import { Audit, Nav, Perm, SHELL_CONTRACTS, Ui, User, Widget, type ConfirmOptions, type NavOptions, type ShortcutInfo, type ToastOptions, type UserInfo } from "@bizsnap/sdk";
 import type { ExposeOptions, GraftHost } from "@graftweb/host";
 import { GraftError, type CallContext, type MethodRef } from "@graftweb/protocol";
 import type { ShellAuditEntry } from "../api/types";
 import type { CatalogIndex } from "../catalog";
+import sdkContractsSource from "../../../../packages/sdk/src/contracts.ts?raw";
 import { checkAuditEntry } from "./audit";
+import { contractSources } from "./contract-sources";
 import { resolveNavTarget, resolvePanelTarget } from "./nav";
 import type { PermissionBroker } from "./permissions";
 import { RateLimiter } from "./rate-limit";
@@ -160,5 +162,11 @@ export function exposeShellContracts(host: GraftHost, s: ShellServices): () => v
     serve(host, Widget.methods.setBadge, (ctx, badge) => widgetOf(ctx).setBadge(badge === null ? null : str(badge, 12, "badge"))),
     serve(host, Widget.methods.openSettings, (ctx) => widgetOf(ctx).openSettings()),
   ];
+  // In the host's capability description, with their TypeScript source (describeForAI).
+  const sources = contractSources(sdkContractsSource);
+  for (const c of SHELL_CONTRACTS) {
+    const source = sources.get(c.namespace);
+    offs.push(host.contracts.publish(c, source ? { source } : {}));
+  }
   return () => offs.forEach((off) => off());
 }

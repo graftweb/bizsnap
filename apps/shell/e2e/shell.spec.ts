@@ -66,3 +66,21 @@ test("the theme reaches the app, and a shortcut pinned on the Apps screen appear
   await expect(page.locator("html")).toHaveClass(/dark/);
   await expect(mainApp(page).locator("html")).toHaveClass(/dark/);
 });
+
+test("the Shell's contracts are in the host's capability description, and app frames cannot leave their sandbox", async ({ page }) => {
+  await page.goto("/demo");
+  await signIn(page);
+  await expect(mainApp(page).getByTestId("title")).toHaveText("Items");
+  const md = await page.evaluate(() => (globalThis as unknown as { __GRAFT__: { describeForAI(): string } }).__GRAFT__.describeForAI());
+  for (const ns of ["bizsnap.user", "bizsnap.nav", "bizsnap.ui", "bizsnap.perm", "bizsnap.notify", "bizsnap.audit", "bizsnap.widget"]) expect(md).toContain(ns);
+  expect(md).toContain("export interface NavOptions");
+
+  const frame = page.getByTestId("main").locator("iframe");
+  const sandbox = (await frame.getAttribute("sandbox")) ?? "";
+  expect(sandbox.split(" ")).toEqual(expect.arrayContaining(["allow-scripts", "allow-same-origin"]));
+  expect(sandbox).not.toContain("allow-top-navigation");
+  expect(await frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+  // Another origin than the Shell's: its document cannot reach the Shell's cookies or DOM.
+  const src = new URL((await frame.getAttribute("src"))!);
+  expect(src.origin).not.toBe(new URL(page.url()).origin);
+});

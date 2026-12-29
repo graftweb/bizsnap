@@ -520,6 +520,7 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 | `BASE_DOMAIN` | var | SaaS 的根域名 |
 | `DEFAULT_TENANT` | var | `single` / `header` 模式的缺省租户 |
 | `ROOTSTOCK_URL` | var | Rootstock 网关 |
+| `GRAFT_RUNTIME_ORIGIN` | var | 应用的 Graft runtime 来源模板（默认 `https://{app}.graftrun.top`），Shell 页面 CSP 的 `frame-src` |
 | `ISSUER_BASE` | var | 断言 issuer 的前缀 |
 | `ROOTSTOCK_OPERATOR_KEY` | secret | 登记 Rootstock 租户用 |
 | `OPERATOR_KEY` | secret | BizSnap 运营接口 |

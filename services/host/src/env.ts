@@ -20,6 +20,8 @@ export interface Env {
   SHELL_ORIGINS?: string;
   /** The Rootstock gateway. */
   ROOTSTOCK_URL: string;
+  /** The Graft runtime origin the Shell's apps run on, for the page's CSP; default https://{app}.graftrun.top. */
+  GRAFT_RUNTIME_ORIGIN?: string;
   /** Prefix of the issuer of every tenant's user assertions: <ISSUER_BASE>/t/<tenant>. */
   ISSUER_BASE: string;
   /** Rootstock's operator key, to register tenants. */
