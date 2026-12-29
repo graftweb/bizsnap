@@ -316,8 +316,8 @@ describe("packages of several apps", () => {
     expect((await upload(zip)).status).toBe(201);
     const { job } = await install("acme.erp", { version: "1.0.0" });
     expect(job.status).toBe("succeeded");
-    expect(job.steps.map((s: { name: string; appId?: string }) => [s.name, s.appId ?? ""].join(" ").trim())).toEqual(["grant acme.erp.orders", "resources acme.erp.orders", "upload acme.erp.orders", "grant acme.erp.stock", "resources acme.erp.stock", "upload acme.erp.stock", "switch", "catalog"]);
-    // Both switched together, in one deployment group.
+    expect(job.steps.map((s: { name: string; appId?: string }) => [s.name, s.appId ?? ""].join(" ").trim())).toEqual(["resources acme.erp.orders", "upload acme.erp.orders", "resources acme.erp.stock", "upload acme.erp.stock", "switch", "catalog"]);
+    // Both switched together, in one deployment group, which wrote their grants.
     const group = h.rootstock.groups.get(job.steps.find((s: { name: string }) => s.name === "switch").group)!;
     expect(group.items.map((i) => i.appId)).toEqual(["acme.erp.orders", "acme.erp.stock"]);
     expect(group.items.map((i) => i.deployment)).toEqual([h.rootstock.apps.get("acme.erp.orders")!.active, h.rootstock.apps.get("acme.erp.stock")!.active]);
@@ -372,8 +372,9 @@ describe("packages of several apps, failing", () => {
     h.rootstock.missing.set("acme.erp.stock", { app: [], delegate: [], offline: false, egress: ["api.example.com"], public: [] });
     const { job } = await install("acme.erp", { version: "1.0.0" });
     expect(job.status).toBe("compensated");
-    expect(job.steps.find((s: { name: string; appId?: string }) => s.name === "upload" && s.appId === "acme.erp.stock")).toMatchObject({ status: "failed", error: { code: "E_SCOPE_NOT_GRANTED" } });
-    expect(job.steps.find((s: { name: string }) => s.name === "switch").status).toBe("pending");
+    // The group refuses it before anything begins.
+    expect(job.steps.find((s: { name: string }) => s.name === "switch")).toMatchObject({ status: "failed", error: { code: "E_SCOPE_NOT_GRANTED" } });
+    expect(h.rootstock.last("/v1/deployment-groups")!.body).toMatchObject({ items: [{ appId: "acme.erp.orders", requireGrant: true, grant: { ifMatch: 0 } }, { appId: "acme.erp.stock", requireGrant: true }] });
     expect(h.rootstock.groups.size).toBe(0);
     expect(h.rootstock.apps.get("acme.erp.orders")!.grant).toBeUndefined();
   });
