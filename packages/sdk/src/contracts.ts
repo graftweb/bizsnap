@@ -41,6 +41,11 @@ export interface NavOptions {
   replace?: boolean;
   /** Open in a new browser tab. */
   newTab?: boolean;
+  /**
+   * Open in the Shell's side panel, over the current page (on phones it covers the screen): for details and quick
+   * forms. The target must be a route of an app; the page under the panel stays where it is.
+   */
+  panel?: boolean;
 }
 
 export const Nav = defineContract("bizsnap.nav", {
@@ -49,6 +54,8 @@ export const Nav = defineContract("bizsnap.nav", {
     open: method<(target: NavTarget, options?: NavOptions) => void>(),
     /** The Shell URL of a target, for links an app shows (href) and copies. */
     hrefFor: method<(target: NavTarget) => string>(),
+    /** Closes the side panel, for instance once the form in it is saved. */
+    closePanel: method<() => void>(),
   },
 });
 

@@ -1,6 +1,6 @@
 import type { NavTarget } from "@bizsnap/sdk";
 import { GraftError } from "@graftweb/protocol";
-import { shellPathFor, type CatalogIndex } from "../catalog";
+import { appRouteFor, shellPathFor, type CatalogIndex } from "../catalog";
 
 const CONTROL = /[\u0000-\u001f\u007f\\]/;
 
@@ -21,4 +21,12 @@ export function resolveNavTarget(index: CatalogIndex, target: NavTarget): string
   const path = shellPathFor(index, target.app, route);
   if (!path) throw new GraftError("E_NOT_FOUND_APP", target.app + " has no Shell route for " + route);
   return path;
+}
+
+/** The app and route a navigation target opens in the side panel: only routes of the apps the catalog binds. */
+export function resolvePanelTarget(index: CatalogIndex, target: NavTarget): { app: string; route: string } {
+  const path = resolveNavTarget(index, target);
+  const p = appRouteFor(index, path);
+  if (!p) throw new GraftError("E_NOT_FOUND_APP", "no app route at " + path.split(/[?#]/)[0]);
+  return p;
 }

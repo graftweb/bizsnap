@@ -4,7 +4,7 @@ import { GraftError, type CallContext, type MethodRef } from "@graftweb/protocol
 import type { ShellAuditEntry } from "../api/types";
 import type { CatalogIndex } from "../catalog";
 import { checkAuditEntry } from "./audit";
-import { resolveNavTarget } from "./nav";
+import { resolveNavTarget, resolvePanelTarget } from "./nav";
 import type { PermissionBroker } from "./permissions";
 import { RateLimiter } from "./rate-limit";
 
@@ -21,6 +21,8 @@ export interface ShellServices {
   user(): UserInfo;
   navigate(path: string, options: { replace?: boolean }): void;
   openTab(path: string): void;
+  openPanel(app: string, route: string, options: { replace?: boolean }): void;
+  closePanel(): void;
   toast(appId: string, options: ToastOptions): Promise<boolean>;
   confirm(appId: string, options: ConfirmOptions): Promise<boolean>;
   shortcut(appId: string, key: ShortcutInfo): boolean;
@@ -115,10 +117,19 @@ export function exposeShellContracts(host: GraftHost, s: ShellServices): () => v
     }),
     serve(host, Nav.methods.open, (ctx, target, options) => {
       appOf(ctx);
-      const path = resolveNavTarget(s.index(), target!);
       const o = (options ?? {}) as NavOptions;
+      if (o.panel === true) {
+        const p = resolvePanelTarget(s.index(), target!);
+        s.openPanel(p.app, p.route, { replace: o.replace === true });
+        return;
+      }
+      const path = resolveNavTarget(s.index(), target!);
       if (o.newTab === true) s.openTab(path);
       else s.navigate(path, { replace: o.replace === true });
+    }),
+    serve(host, Nav.methods.closePanel, (ctx) => {
+      appOf(ctx);
+      s.closePanel();
     }),
     serve(host, Nav.methods.hrefFor, (ctx, target) => {
       appOf(ctx);

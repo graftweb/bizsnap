@@ -43,7 +43,8 @@ function render() {
       "<p>" + link("/", "Back to the list") + "</p>" +
       '<p><button id="toast">Toast</button><button id="confirm">Confirm</button>' +
       '<button id="nav">Shell settings</button><button id="perm">Ask permission</button>' +
-      '<button id="hello">Call backend</button><button id="notify">Notify me</button></p>' +
+      '<button id="hello">Call backend</button><button id="notify">Notify me</button>' +
+      '<button id="panel">Open item 3 in the panel</button><button id="close-panel">Close the panel</button></p>' +
       '<p id="out" class="muted"></p>';
     const out = document.getElementById("out");
     const call = (name, ...args) => (app ? app.call("host", name, ...args) : Promise.reject(new Error("not in a host")));
@@ -51,6 +52,8 @@ function render() {
     document.getElementById("toast").onclick = () => show(call("bizsnap.ui.toast", { title: "Saved item " + m[1], level: "success" }));
     document.getElementById("confirm").onclick = () => show(call("bizsnap.ui.confirm", { title: "Delete item " + m[1] + "?", destructive: true }));
     document.getElementById("nav").onclick = () => show(call("bizsnap.nav.open", { path: "/settings" }));
+    document.getElementById("panel").onclick = () => show(call("bizsnap.nav.open", { app: "example.demo.web", route: "/items/3" }, { panel: true }));
+    document.getElementById("close-panel").onclick = () => show(call("bizsnap.nav.closePanel"));
     document.getElementById("perm").onclick = () =>
       show(app.with({ timeoutMs: 0 }).call("host", "bizsnap.perm.request", ["app:bizsnap.platform:notify.send"], { reason: "To tell you about item " + m[1] }));
     // The backend through the Shell (rootstock.fetch), as backend(app).fetch of @graftweb/rootstock-graft/app does.

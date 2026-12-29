@@ -27,8 +27,10 @@ import { AppStatusStore, ShellContext, type ShellContextValue } from "./context"
 import { DialogQueue } from "./dialogs";
 import { HostDialogs } from "./HostDialogs";
 import { NotificationStore } from "./notifications";
+import { panelOf, withoutPanel, withPanel } from "../layout/panel";
 import { Splash } from "./Splash";
 import { resolveMode, systemPrefersDark } from "@bizsnap/ui";
+import { shellTokens } from "./brand";
 import { applyShellTheme } from "./theme";
 
 /** Signs the user in, then runs the Shell for that session. */
@@ -46,12 +48,14 @@ export function Boot({ api }: { api: ShellApi }) {
   if (session === undefined) return <Splash />;
   if (session === null) return <LoginPage api={api} notice={notice} onSignedIn={setSession} />;
   if (session.mustChangePassword) return <ChangePasswordPage api={api} session={session} onDone={() => signedOut("password.done")} />;
-  return <SignedIn key={session.user.id} api={api} session={session} onSignedOut={signedOut} />;
+  return <SignedIn key={session.user.id} api={api} session={session} onSessionChange={setSession} onSignedOut={signedOut} />;
 }
 
 const ENDED: Record<string, MessageKey> = { password: "session.endedPassword", disabled: "session.endedDisabled" };
 
-function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Session; onSignedOut: (why?: MessageKey) => void }) {
+function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellApi; session: Session; onSessionChange: (s: Session) => void; onSignedOut: (why?: MessageKey) => void }) {
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [host, setHost] = useState<GraftHost | null>(null);
@@ -67,6 +71,8 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
   const t = useMemo(() => translator(locale), [locale]);
   const themePref = prefs?.theme ?? DEFAULT_PREFS.theme;
   const theme = resolveMode(themePref, dark);
+  const themeTokens = shellTokens({ brandColor: session.tenant.brandColor, density: prefs?.density, fontScale: prefs?.fontScale });
+  const tokensKey = JSON.stringify(themeTokens);
   const text = useCallback((v: Localized | undefined) => localize(v, locale), [locale]);
 
   const [dialogs] = useState(() => new DialogQueue());
@@ -120,7 +126,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
   useEffect(() => {
     let created: GraftHost | undefined;
     let live = true;
-    createShellHost({ index: () => indexRef.current, theme: { mode: theme }, locale }).then(
+    createShellHost({ index: () => indexRef.current, theme: { mode: theme, tokens: themeTokens }, locale }).then(
       (h) => {
         created = h;
         if (!live) return void h.dispose();
@@ -144,9 +150,14 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
     const audit = new AuditSink((entries) => api.audit(entries));
     const off = exposeShellContracts(host, {
       index: () => indexRef.current,
-      user: () => session.user,
+      user: () => sessionRef.current.user,
       navigate: (path, o) => void router.navigate(path, { replace: o.replace === true }),
       openTab: (path) => void window.open(path, "_blank", "noopener"),
+      openPanel: (app, route, o) => void router.navigate(withPanel(router.state.location, app, route), { replace: o.replace === true }),
+      closePanel: () => {
+        const loc = router.state.location;
+        if (panelOf(loc.search)) void router.navigate(withoutPanel(loc), { replace: true });
+      },
       toast: (appId, o) => showToast(o, appNameRef.current(appId)),
       confirm: (appId, options) => dialogs.show({ kind: "confirm", appName: appNameRef.current(appId), options }),
       shortcut: (_appId, key) => shellShortcut(key, { openDrawer: () => setDrawerOpen(true), closeAll: () => setDrawerOpen(false), apps: () => void router.navigate("/apps") }),
@@ -160,7 +171,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
       offProxy();
       void audit.flush().then(() => audit.dispose());
     };
-  }, [host, api, session, router, dialogs, broker, widgets, tokens]);
+  }, [host, api, router, dialogs, broker, widgets, tokens]);
 
   // What the backend pushes.
   const revisionRef = useRef(0);
@@ -248,9 +259,10 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
 
   // Theme: the Shell page and every app.
   useEffect(() => {
-    applyShellTheme(themePref, { mode: theme });
-    host?.setContext({ theme: { mode: theme } });
-  }, [host, themePref, theme]);
+    const tokens = JSON.parse(tokensKey) as Record<string, string>;
+    applyShellTheme(themePref, { mode: theme, tokens });
+    host?.setContext({ theme: { mode: theme, tokens } });
+  }, [host, themePref, theme, tokensKey]);
   useEffect(() => {
     if (themePref !== "system" || typeof matchMedia !== "function") return;
     const mq = matchMedia("(prefers-color-scheme: dark)");
@@ -273,6 +285,14 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
       api.savePrefs(next).catch((e: unknown) => toast.error(String(e)));
     },
     [api],
+  );
+
+  const updateUser = useCallback(
+    async (patch: { name?: string; locale?: string; timeZone?: string }) => {
+      const user = await api.updateMe(patch);
+      onSessionChange({ ...sessionRef.current, user });
+    },
+    [api, onSessionChange],
   );
 
   const logout = useCallback(async () => {
@@ -302,6 +322,7 @@ function SignedIn({ api, session, onSignedOut }: { api: ShellApi; session: Sessi
     widgets,
     notifications,
     appName,
+    updateUser,
     logout,
     ui: { drawerOpen, setDrawerOpen, title, setTitle },
   };

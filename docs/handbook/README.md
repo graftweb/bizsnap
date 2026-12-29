@@ -546,6 +546,7 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 
 - BizSnap 清单 `routes[]` 声明 `{ path: "/crm", app: "acme.crm.web" }`，Host 以 `bind: { path: "/crm", title: true }` 挂载：App 路由 `/deals/42` ↔ Host URL `/crm/deals/42`。App 无需任何适配代码。
 - 筛选、分页、Tab 等可分享状态**应**写入 URL（路径或查询参数）；Host 保留的查询参数（如 `lang`）不会传给 App（`hostParams`），同名 App 参数会被加 `app.` 前缀——App 不应使用 `lang` 等通用名作为参数名。
+- 详情、快速创建等不离开当前页面的内容：`nav.open({ app, route }, { panel: true })` 在 Shell 的右侧面板中打开（面板中的 App 实例与主体区相互独立）；保存后调用 `nav.closePanel()` 关闭。
 - 生成指向 Host 其他位置的链接：`await nav.hrefFor({ app, route })` 得到 `href`，用于 `<a>`（支持右键“新标签打开”与复制链接）；点击时仍调用 `nav.open`。
 - Host 保留路径：`/`、`/apps`、`/settings`、`/admin`、`/api`、`/_`。
 
@@ -556,7 +557,7 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 | 契约 | 方法 / 事件 | 用途 | UI 规范 |
 |---|---|---|---|
 | `User`（`bizsnap.user`） | `me()` → `{ id, name, email?, avatarUrl?, locale, timeZone, roles, tenant }` | 当前用户的显示信息；不含凭据 | — |
-| `Nav`（`bizsnap.nav`） | `open(target, { replace?, newTab? })`、`hrefFor(target)`；`target` 为 `{ path }` 或 `{ app, route? }` | 跨 App / 到 Host 页面跳转；生成链接 | 标题由 Host 镜像 App 的 `document.title`，没有单独的设置方法 |
+| `Nav`（`bizsnap.nav`） | `open(target, { replace?, newTab?, panel? })`、`hrefFor(target)`、`closePanel()`；`target` 为 `{ path }` 或 `{ app, route? }` | 跨 App / 到 Host 页面跳转；生成链接；`panel: true` 在右侧面板中打开（详情、快速创建），手机上全屏 | 标题由 Host 镜像 App 的 `document.title`，没有单独的设置方法 |
 | `Ui`（`bizsnap.ui`） | `toast({ title, description?, level?: "info"\|"success"\|"warning"\|"error", action?: { label }, durationMs? })` → 是否点了 action | 全局反馈 | 桌面右上、移动端顶部；默认 5s 消失，错误应设 `durationMs: 0` 由用户关闭；同一 App 限频 |
 | | `confirm({ title, description?, confirmLabel?, cancelLabel?, destructive? })` → `boolean` | 遮罩整个窗口的确认 | 仅用于不可逆且影响范围超出当前页面的操作；普通删除用 App 内 AlertDialog |
 | | `shortcut(key)` → 是否已处理 | 转发全局快捷键（⌘K、Esc …） | `<BizSnapProvider>` 已自动转发（`isShellShortcut`），App 无需调用 |

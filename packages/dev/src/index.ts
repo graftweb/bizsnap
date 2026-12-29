@@ -110,6 +110,7 @@ export function devShell(options: DevShellOptions = {}): DevShell {
       void toast({ title: "nav.open → " + hrefFor(target), level: "info" });
     }),
     m(Nav.methods.hrefFor, (target: NavTarget) => hrefFor(target)),
+    m(Nav.methods.closePanel, () => log("nav.closePanel")),
     m(Ui.methods.toast, (o: ToastOptions) => toast(o)),
     m(Ui.methods.confirm, (o: ConfirmOptions) => window.confirm(o.title + (o.description ? "\n\n" + o.description : ""))),
     m(Ui.methods.shortcut, (key: unknown) => (log("ui.shortcut", key), false)),

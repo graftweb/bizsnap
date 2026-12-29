@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { useShell } from "../shell/context";
 import { BottomNav } from "./BottomNav";
+import { SidePanel } from "./SidePanel";
 import { Sidebar, SidebarItems } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
@@ -20,11 +21,12 @@ export function AppLayout() {
   return (
     <div className="flex h-full flex-col">
       <TopBar />
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <Sidebar railOpen={railOpen} setRailOpen={setRailOpen} />
         <main className="relative min-w-0 flex-1 overflow-hidden" data-testid="main">
           <Outlet />
         </main>
+        <SidePanel />
       </div>
       <BottomNav />
       <Sheet open={ui.drawerOpen} onOpenChange={ui.setDrawerOpen}>
