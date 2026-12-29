@@ -74,7 +74,7 @@ npm run smoke -- --env staging
 
 - 一个可用的 Rootstock 网关，并有它的 operator key。例如 `https://rootstock-bizsnap.<account>.workers.dev`。
 - 一个专用于 BizSnap 的域名 `<BASE_DOMAIN>`（例如 `bizsnap.example.com`），托管在同一个 Cloudflare 账户中。每个租户使用 `<tenant>.<BASE_DOMAIN>`。
-- Graft 运行域与 Shell 必须属于不同站点（例如 `https://{app}.graftrun.top`），由 Shell 配置，与本 Worker 无关。
+- Graft 运行域与 Shell 必须属于不同站点（例如 `https://{app}.graftrun.top`），由 Shell 配置，与本 Worker 无关。公共运行域 graftrun.top 允许任何 Host 嵌入。自建运行域时，它的 `/__graft/runtime.json` 的 `hosts` 和 CSP `frame-ancestors` 只列出租户的通配源 `https://*.<BASE_DOMAIN>`（Graft 0.5 起支持，覆盖任意层级的子域，不含 `<BASE_DOMAIN>` 本身），不要用 `"*"`；新增租户不用改运行域。
 - Node 22.22 及以上，npm 11 及以上，wrangler 4。
 
 ### Host 与 Rootstock 在同一 Cloudflare 账户时
