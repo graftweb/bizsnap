@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { validateManifest } from "@bizsnap/manifest";
-import { idFromName, listTemplates, newApp } from "../src/index.js";
+import { idFromName, listTemplates, newApp, repositoryOf } from "../src/index.js";
 
 const templates = fileURLToPath(new URL("../../../templates/", import.meta.url));
 
@@ -29,6 +29,13 @@ async function texts(dir: string): Promise<Map<string, string>> {
 describe("bizsnap new", () => {
   it("lists the templates", async () => {
     expect(await listTemplates(templates)).toEqual(["app-routed", "app-single", "backend", "fullstack"]);
+  });
+
+  it("knows where the unpublished @bizsnap/* packages resolve: the repository's workspaces", async () => {
+    const root = fileURLToPath(new URL("../../..", import.meta.url)).replace(/[\\/]$/, "");
+    expect(await repositoryOf(join(root, "examples", "my-app"))).toEqual({ root, workspace: true });
+    expect(await repositoryOf(join(root, "examples", "a", "b"))).toEqual({ root, workspace: false });
+    expect(await repositoryOf(await target())).toEqual({ root, workspace: false });
   });
 
   it("makes ids from directory names", () => {

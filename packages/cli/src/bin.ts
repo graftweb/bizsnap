@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { check, formatIssues, packDir } from "./index.js";
-import { listTemplates, newApp } from "./new.js";
+import { basename, join, relative } from "node:path";
+import { listTemplates, newApp, repositoryOf } from "./new.js";
 
 const HELP = `Usage: bizsnap <command> [options]
 
@@ -60,8 +61,24 @@ async function create(argv: string[]): Promise<number> {
   }
   const r = await newApp({ template, dir, ...flags });
   console.log(`created ${r.dir}: package ${r.id}, app${r.apps.length > 1 ? "s" : ""} ${r.apps.join(", ")}${r.route ? ", at " + r.route + " in the Shell" : ""}`);
-  console.log(`\n  cd ${dir}\n  npm install\n  npm run dev`);
+  const repo = await repositoryOf(r.dir);
+  if (!repo) console.log(`\n  cd ${dir}\n  npm install\n  npm run dev`);
+  else if (repo.workspace) console.log(`\n  npm install    # in ${repo.root}: the app is one of the repository's workspaces\n  cd ${dir}\n  npm run dev`);
+  else {
+    const there = join(repo.root, "examples", basename(r.dir));
+    const shown = relative(process.cwd(), there).startsWith("..") ? there : relative(process.cwd(), there);
+    console.warn(
+      `\nThis bizsnap runs from the repository (${repo.root}): the app's @bizsnap/* dependencies resolve only in one of its workspaces, they may not be on npm.` +
+        `\nCreate the app there instead, for example:\n\n  npx bizsnap new ${template} ${shown}${flagText(flags)}\n  npm install    # in ${repo.root}`,
+    );
+  }
   return 0;
+}
+
+function flagText(flags: Record<string, string>): string {
+  return Object.entries(flags)
+    .map(([k, v]) => ` --${k} ${/\s/.test(v) ? JSON.stringify(v) : v}`)
+    .join("");
 }
 
 main(process.argv.slice(2)).then(

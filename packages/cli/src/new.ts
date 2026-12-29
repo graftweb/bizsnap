@@ -68,6 +68,20 @@ export function idFromName(name: string): string {
     .replace(/^\.|\.$/g, "");
 }
 
+/**
+ * The BizSnap repository this CLI runs from, when it runs from one (not from an installed package), and whether a
+ * directory is one of the repository's workspaces: only there do the repository's own @bizsnap/* packages resolve.
+ */
+export async function repositoryOf(dir: string): Promise<{ root: string; workspace: boolean } | undefined> {
+  const root = fileURLToPath(new URL("../../..", import.meta.url)).replace(/[\\/]$/, "");
+  if (!existsSync(join(root, "package.json"))) return undefined;
+  const { name, workspaces } = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { name?: unknown; workspaces?: unknown };
+  if (name !== "bizsnap-monorepo" || !Array.isArray(workspaces)) return undefined;
+  const rel = relative(root, resolve(dir)).split(sep).join("/");
+  const parent = rel.split("/").slice(0, -1).join("/");
+  return { root, workspace: !rel.startsWith("..") && workspaces.some((w) => typeof w === "string" && w.endsWith("/*") && w.slice(0, -2) === parent) };
+}
+
 async function cliVersion(): Promise<string> {
   const pkg = JSON.parse(await readFile(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as { version: string };
   return pkg.version;

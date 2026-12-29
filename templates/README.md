@@ -12,20 +12,24 @@ The front ends are Vite + TypeScript + Tailwind CSS 4 + [`@bizsnap/ui`](../packa
 ## Start an app
 
 ```sh
-npx bizsnap new                                       # the templates
-npx bizsnap new app-routed my-orders --id acme.orders # copy one and replace its ids
+npx bizsnap new                                                # the templates
+npx bizsnap new app-routed examples/my-orders --id acme.orders # copy one and replace its ids
 ```
 
 `bizsnap new` copies the template without its build output and replaces the example ids everywhere: the package id (`example.orders` → `acme.orders`) and with it every app id (`example.orders.web` → `acme.orders.web`, in `bizsnap.json`, `public/graft.json`, `vite.config.ts`, `rootstock.json` …), the Shell path (`--route`, default `/` and the id's last part), the npm name (the directory's) and the display name (`--name`). The `@bizsnap/*` dependencies get the CLI's version.
 
+Use npm 11 or later (Node 24 ships it; with Node 22, `npx -y npm@11 install`): npm 10 cannot resolve the peer dependencies of vitest 4 in an app of its own. Until the `@bizsnap/*` packages are on npm, create the app in the repository's `examples/` (an npm workspace) and run `npm install` at the repository's root, which links it; elsewhere its `npm install` cannot find them.
+
 ```sh
-cd my-orders
-npm install
-npm run dev      # open /__graft/dev: the app in Graft's simulated host, with stand-ins for the Shell
+npm install      # at the repository's root
+cd examples/my-orders
+npm run dev      # open the "Graft dev host" address it prints: the app in Graft's simulated host, with stand-ins for the Shell
 npm test         # with a backend: its unit tests
 npm run build    # type-check, then apps/<app id>.graft and, with a backend, backends/<app id>.rootstock
 npx bizsnap pack # check and write <package id>-<version>.bizsnap, for the administrator to install
 ```
+
+The templates with a backend run `rootstock dev` on port 8787, which `npm run dev:full` also uses: stop it first, or start it with `ROOTSTOCK_PORT=8797 npm run dev:full`.
 
 `graft.dev.ts` uses [`@bizsnap/dev`](../packages/dev): the Shell's methods (`bizsnap.user`, `nav`, `ui`, `perm`, `audit`, `widget`) answer in the dev host page, and a toolbar at its bottom left switches the theme and the density.
 
