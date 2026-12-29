@@ -39,6 +39,25 @@ It runs `rootstock serve` on port 8787, the host backend with `wrangler dev` on 
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Write a Mini App
+
+The `@bizsnap/*` packages are not on npm yet, so a Mini App is written inside this repository, in `examples/` (one of its npm workspaces):
+
+```sh
+npm install && npm run build                                # once, in a clean clone
+npx bizsnap new fullstack examples/my-stock --id acme.stock # or app-routed, app-single, backend
+npm install                                                 # at the root again: links the new workspace
+cd examples/my-stock
+npm run dev      # the app in Graft's simulated host: open the "Graft dev host" address it prints
+npm test         # with a backend: its unit tests
+npm run build    # apps/*.graft and backends/*.rootstock
+npx bizsnap pack # acme.stock-0.1.0.bizsnap
+```
+
+Then install it in the whole stack: `npm run dev:full` at the root, sign in as `admin`, upload the `.bizsnap` at http://localhost:5180/admin/packages (Admin → Apps), install it and open it. A template with a backend runs `rootstock dev` on port 8787, as `dev:full` does: run one at a time, or move `dev:full` (`ROOTSTOCK_PORT=8797 npm run dev:full`).
+
+The templates: [templates/](templates/README.md). How an app uses identity, permissions and the platform's services: the [integration guide](docs/guide/README.md).
+
 ## License
 
 [Apache License 2.0](LICENSE)

@@ -10,7 +10,7 @@
   },
   "type": "module",
   "bin": {
-    "bizsnap": "dist/bin.js"
+    "bizsnap": "bin/bizsnap.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -21,11 +21,12 @@
     }
   },
   "files": [
+    "bin",
     "dist",
     "templates"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node -e \"require('fs').chmodSync('dist/bin.js', 0o755)\" && node scripts/templates.mjs"
+    "build": "tsc -p tsconfig.build.json && node scripts/templates.mjs"
   },
   "dependencies": {
     "@bizsnap/manifest": "0.0.0"
