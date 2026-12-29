@@ -390,6 +390,12 @@ Mini App：@bizsnap/ui/react  <BizSnapProvider>（或 syncTheme(app)）→ apply
 
 Host 页面**不滚动**；内容区 iframe 铺满剩余空间（`height: 100%`）。高度单位使用 `dvh`。
 
+![Shell 桌面端（亮色）：顶栏、侧边栏与仪表盘](images/shell-dashboard-light.png)
+
+![Shell 桌面端（暗色）](images/shell-dashboard-dark.png)
+
+![Apps 屏：按包分组的页面与快捷方式，可固定到侧边栏](images/shell-apps.png)
+
 ### 5.2 内容区规范（Mini App）
 
 #### 5.2.1 页面骨架
@@ -431,6 +437,10 @@ App 内导航**不得**模仿 Host 侧边栏的位置和样式（避免出现“
 | **空白/空状态** | 居中：插画 48–64px + 标题 + 说明 + 主操作 | 同左 | 同左 |
 | **错误** | 同空状态布局：错误码、说明、重试 / 返回 | 同左 | 同左 |
 
+![列表模板：App 内 Tabs、PageHeader（标题 + 描述 + 主按钮）、FilterBar、DataTable（示例 `examples/crm`）](images/app-list.png)
+
+![统计页：StatCard 与卡片中的表格（示例 `examples/sales-report`）](images/app-report.png)
+
 #### 5.2.4 浮层（在 iframe 内）
 
 - Dialog、Sheet、Dropdown、Popover、Tooltip 由 App 在 iframe 内渲染，**只覆盖内容区**，顶栏与侧边栏不被遮罩。这是有意的设计：用户始终可以通过全局导航离开。
@@ -444,6 +454,8 @@ App 内导航**不得**模仿 Host 侧边栏的位置和样式（避免出现“
 - 小部件尺寸以 [列, 行] 声明（§10.5）。
 - 小部件外框由 Host 绘制：标题（14/600）、可选 Badge、右上角菜单（刷新、配置、移除）、编辑模式下的拖拽柄与缩放柄；圆角 `--radius-xl`，`--card` 背景 + 边框。
 - 编辑模式：网格背景显示虚线格；拖动中的小部件 `--bs-shadow-md`。
+
+![仪表盘编辑模式：拖拽柄、移除、右下角缩放柄与空闲网格](images/dashboard-edit.png)
 
 ---
 
@@ -518,6 +530,8 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 - 减少动态：§3.7。
 - 触控目标：≥ 44×44px（移动端），≥ 32×32px（桌面）。
 
+![焦点环：Shell 与 App 内的控件、链接都用 2px `--ring`](images/focus-ring.png)
+
 ---
 
 ## 10. Mini App 集成规范
@@ -568,6 +582,10 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 | `Audit`（`bizsnap.audit`） | `log({ action: "<对象>.<动作>", target?, data? })` | 前端业务审计 | 应优先在后端记录；`data` ≤ 8 KiB |
 | `Widget`（`bizsnap.widget`） | `setTitle(t \| null)`、`setBadge(b \| null)`、`openSettings()` | 仅小部件实例 | §10.5 |
 | Graft context | `theme`、`locale`、`params` | 主题、语言、挂载参数（小部件为 `{ widget, placement, config, size }`） | §4 |
+
+`perm.request` 的弹窗由 Host 绘制（桌面为对话框，手机为底部 Sheet），列出 App 的理由与权限全名：
+
+<img src="images/permission-dialog.png" width="640" alt="Host 的授权弹窗（桌面）"> <img src="images/permission-sheet-mobile.png" width="195" alt="Host 的授权弹窗（手机，底部 Sheet）">
 
 ### 10.4 后端集成（摘要）
 
@@ -629,6 +647,8 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 - 底部导航 56px + 安全区：仪表盘 / Apps / 收藏 1 / 收藏 2〔可配置〕/ 我的；图标 24px + 文字 11px；当前项 `--primary`。
 - 侧面板、设置等使用全屏 Sheet（自下而上或自右向左）。
 - Host 负责全部安全区（刘海、Home 指示条）；内容区 iframe 高度 = `100dvh - 52 - 56 - safe-area-bottom`。
+
+<img src="images/mobile-dashboard.png" width="260" alt="手机：仪表盘单列、底部导航"> <img src="images/mobile-list.png" width="260" alt="手机：列表降级为卡片，筛选收进 Sheet，顶栏显示 App 标题">
 
 ### 11.2 Mini App（内容区宽度 < 768）
 
@@ -700,5 +720,6 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 
 ### 12.5 变更日志
 
+- v0.1.2：补充界面截图（`images/`：`npm run dev:full` 中安装 `examples/crm` 与 `examples/sales-report` 后截取，1280×800 与 390×844）。
 - v0.1.1：焦点环不透明（≥ 3:1）并用 2px；语义色 subtle 背景改在 oklab 中混合（oklch 会让绿色在白底上偏红）；窄视口控件高 40px、卡片内边距 16px；对话框标题与卡片标题 18/600；Button sm 32 / lg 40；窄视口对话框为底部 Sheet；组件自带文字随 locale。
 - v0.1：初稿。第 3、4、5、10、11 章完整，第 6–8 章为概要；令牌数值与 `packages/ui/css/theme.css` 同步，待对比度校验。Host 方法清单与 `@bizsnap/sdk` 契约同步。
