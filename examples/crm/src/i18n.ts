@@ -90,9 +90,9 @@ const zhCN: Messages = {
 export const STAGE_TONE: Record<Stage, Tone> = { lead: "neutral", qualified: "info", proposal: "warning", won: "success", lost: "destructive" };
 
 export function useT(): Messages & { locale: string; money: (n: number) => string; date: (iso: string) => string } {
-  const locale = useGraftContext().locale ?? "en";
+  const { locale = "en", timeZone } = useGraftContext();
   const m: Messages = locale.startsWith("zh") ? zhCN : en;
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: "CNY", maximumFractionDigits: 0 });
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", ...(timeZone ? { timeZone } : {}) });
   return { ...m, locale, money: (n) => money.format(n), date: (iso) => date.format(new Date(iso)) };
 }

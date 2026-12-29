@@ -1,3 +1,4 @@
+import { GraftError } from "@graftweb/protocol";
 import { describe, expect, it } from "vitest";
 import type { CatalogApp } from "../src/api/types";
 import { syncCatalog, type SyncTarget } from "../src/graft/catalog-sync";
@@ -12,38 +13,43 @@ interface Installed {
 /** An in-memory host.apps; downloads give what served says each URL holds. */
 function fakeTarget(apps: Installed[], served: Record<string, { appId: string; version: string; contentHash: string }>) {
   const reg = new Map(apps.map((a) => [a.appId, a]));
+  const downloads: string[] = [];
   const hash = (a: Installed) => a.versions.find((v) => v.version === a.activeVersion)!.contentHash;
   const target: SyncTarget = {
     async list() {
       return [...reg.values()].map((a) => ({ appId: a.appId, contentHash: hash(a), activeVersion: a.activeVersion, ...(a.draftOf ? { draftOf: a.draftOf } : {}) }));
     },
-    async versions(appId) {
-      const a = reg.get(appId)!;
-      return a.versions.map((v) => ({ ...v, active: v.version === a.activeVersion }));
+    async has(contentHash) {
+      return [...reg.values()].some((a) => a.versions.some((v) => v.contentHash === contentHash));
     },
-    async install({ url }) {
+    // Like Graft's install with expect: content it has is activated without a download; other content is refused.
+    async install({ url }, { expect: e }) {
+      const have = reg.get(e.appId)?.versions.find((v) => v.contentHash === e.contentHash);
+      if (have) {
+        reg.get(e.appId)!.activeVersion = have.version;
+        return { appId: e.appId, contentHash: e.contentHash, activeVersion: have.version };
+      }
+      downloads.push(url);
       const s = served[url]!;
+      if (s.appId !== e.appId || s.contentHash !== e.contentHash || s.version !== e.version) throw new GraftError("E_PACKAGE_MISMATCH", "not the expected package");
       const a = reg.get(s.appId) ?? { appId: s.appId, activeVersion: s.version, versions: [] };
-      if (!a.versions.some((v) => v.version === s.version)) a.versions.push({ version: s.version, contentHash: s.contentHash });
+      a.versions.push({ version: s.version, contentHash: s.contentHash });
       a.activeVersion = s.version;
       reg.set(s.appId, a);
       return { appId: s.appId, contentHash: s.contentHash, activeVersion: s.version };
-    },
-    async setActiveVersion(appId, version) {
-      reg.get(appId)!.activeVersion = version;
     },
     async uninstall(appId) {
       reg.delete(appId);
     },
   };
-  return { target, reg, hash };
+  return { target, reg, hash, downloads };
 }
 
 const app = (appId: string, version: string, contentHash: string): CatalogApp => ({ appId, version, contentHash, url: "/p/" + appId + "@" + version, hasBackend: false });
 
 describe("syncCatalog", () => {
   it("keeps, activates, installs and removes to match the catalog", async () => {
-    const { target, reg } = fakeTarget(
+    const { target, reg, downloads } = fakeTarget(
       [
         { appId: "a.web", activeVersion: "1", versions: [{ version: "1", contentHash: "a1" }] },
         { appId: "b.web", activeVersion: "2", versions: [{ version: "1", contentHash: "b1" }, { version: "2", contentHash: "b2" }] },
@@ -60,9 +66,10 @@ describe("syncCatalog", () => {
       { type: "installed", appId: "c.web", version: "1" },
     ]);
     expect([...reg.keys()].sort()).toEqual(["a.web", "a.web--draft-1", "b.web", "c.web"]);
+    expect(downloads).toEqual(["/p/c.web@1"]);
   });
 
-  it("refuses a download whose content is not the catalog's and restores the previous version", async () => {
+  it("keeps the previous version when a download is not the catalog's", async () => {
     const { target, reg, hash } = fakeTarget(
       [{ appId: "a.web", activeVersion: "1", versions: [{ version: "1", contentHash: "a1" }] }],
       { "/p/a.web@2": { appId: "a.web", version: "2", contentHash: "tampered" } },

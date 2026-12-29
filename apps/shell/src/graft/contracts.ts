@@ -35,24 +35,14 @@ export interface ShellServices {
 
 type FnOf<R> = R extends MethodRef<infer F> ? F : never;
 
-/**
- * Registers a contract method. Graft passes the call context after the arguments the caller sent, so a caller
- * that leaves out an optional argument moves it; this takes it from the end and passes it first.
- */
+/** Registers a contract method, with the call context first (it stays there when a caller leaves arguments out). */
 function serve<R extends MethodRef>(
   host: GraftHost,
   ref: R,
   impl: (ctx: CallContext, ...args: Partial<Parameters<FnOf<R>>>) => ReturnType<FnOf<R>> | Promise<Awaited<ReturnType<FnOf<R>>>>,
   opts?: ExposeOptions,
 ): () => void {
-  return host.expose(
-    ref.name,
-    (...raw: unknown[]) => {
-      const ctx = raw.pop() as CallContext;
-      return impl(ctx, ...(raw as Partial<Parameters<FnOf<R>>>));
-    },
-    { ...(ref.options.description ? { description: ref.options.description } : {}), ...opts },
-  );
+  return host.expose(ref.name, impl, { ...(ref.options.description ? { description: ref.options.description } : {}), ...opts, context: "first" });
 }
 
 function appOf(ctx: CallContext): string {
@@ -143,15 +133,21 @@ export function exposeShellContracts(host: GraftHost, s: ShellServices): () => v
       limited(ui, app);
       return s.toast(app, o);
     }),
-    serve(host, Ui.methods.confirm, (ctx, options) => {
-      const app = appOf(ctx);
-      const o = confirmOptions(options);
-      limited(dialogs, app);
-      return s.confirm(app, o);
-    }),
+    // Dialogs wait for the user: no deadline applies, only cancelling the call.
+    serve(
+      host,
+      Ui.methods.confirm,
+      (ctx, options) => {
+        const app = appOf(ctx);
+        const o = confirmOptions(options);
+        limited(dialogs, app);
+        return s.confirm(app, o);
+      },
+      { interactive: true },
+    ),
     serve(host, Ui.methods.shortcut, (ctx, key) => s.shortcut(appOf(ctx), shortcutInfo(key))),
     serve(host, Perm.methods.check, (ctx, permissions) => s.permissions.check(appOf(ctx), permissions)),
-    serve(host, Perm.methods.request, (ctx, permissions, options) => s.permissions.request(appOf(ctx), permissions, (options as { reason?: unknown } | undefined)?.reason)),
+    serve(host, Perm.methods.request, (ctx, permissions, options) => s.permissions.request(appOf(ctx), permissions, (options as { reason?: unknown } | undefined)?.reason), { interactive: true }),
     serve(host, Audit.methods.log, (ctx, entry) => {
       const app = appOf(ctx);
       const e = checkAuditEntry(entry);

@@ -148,10 +148,7 @@ export function exposeBackendProxy(host: Pick<GraftHost, "expose">, o: BackendPr
   const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const maxUpload = o.maxUploadBytes ?? 32 * 1024 * 1024;
 
-  const impl = async (...raw: unknown[]): Promise<FetchResponse> => {
-    // Graft passes the call context after the arguments the caller sent.
-    const ctx = raw.pop() as CallContext;
-    const req = raw[0] as FetchRequest | undefined;
+  const impl = async (ctx: CallContext, req: FetchRequest | undefined): Promise<FetchResponse> => {
     if (ctx.caller.kind !== "app") throw new GraftError("E_ACCESS_DENIED", "only apps call " + FETCH_METHOD);
     const azp = ctx.caller.appId;
     if (!req || typeof req !== "object") throw new GraftError("E_ACCESS_DENIED", FETCH_METHOD + " takes { target?, method?, path, headers?, body? }");
@@ -214,6 +211,7 @@ export function exposeBackendProxy(host: Pick<GraftHost, "expose">, o: BackendPr
   };
 
   return host.expose(FETCH_METHOD, impl, {
+    context: "first",
     description:
       "Call the app's backend on Rootstock (or another app's, with target). Returns { status, statusText, headers, body }; the body streams. The Shell vouches for the calling app and asks the user for permissions a backend says it needs. Apps use backend(app).fetch from @graftweb/rootstock-graft/app.",
   });

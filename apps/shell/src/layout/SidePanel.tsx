@@ -61,20 +61,18 @@ function PanelFrame({ app }: { app: string }) {
         ) : status === "failed" ? (
           <AppFailed message={error} />
         ) : (
-          <div className="absolute inset-0">
-            <GraftApp
-              appId={app}
-              instanceId={"panel-" + app}
-              keepAlive
-              title={name}
-              className="size-full"
-              bind={{ param: PANEL_ROUTE_PARAM, adapter, title: false }}
-              autoRestart={1}
-              fallback={<AppSkeleton label={t("app.loading")} />}
-              errorFallback={(e, retry) => <AppFailed message={(e as Error)?.message ?? String(e)} retry={retry} />}
-              onReady={onReady}
-            />
-          </div>
+          <GraftApp
+            appId={app}
+            instanceId={"panel-" + app}
+            keepAlive
+            title={name}
+            className="absolute inset-0"
+            bind={{ param: PANEL_ROUTE_PARAM, adapter, title: false }}
+            autoRestart={1}
+            fallback={<AppSkeleton label={t("app.loading")} />}
+            errorFallback={(e, retry) => <AppFailed message={(e as Error)?.message ?? String(e)} retry={retry} />}
+            onReady={onReady}
+          />
         )}
       </div>
     </aside>

@@ -57,11 +57,16 @@ describe("backendUrl", () => {
   });
 });
 
-type Impl = (req: unknown, ctx: unknown) => Promise<FetchResponse>;
+type Impl = (ctx: unknown, req: unknown) => Promise<FetchResponse>;
 
 function setup(responses: ((url: string, init: RequestInit) => Response)[], answer: { granted: string[]; denied: string[] } = { granted: [], denied: [] }) {
   let impl: Impl | undefined;
-  const host = { expose: (name: string, fn: Impl) => ((impl = name === FETCH_METHOD ? fn : impl), () => undefined) };
+  const host = {
+    expose: (name: string, fn: Impl, opts: { context?: string }) => {
+      if (name === FETCH_METHOD && opts.context === "first") impl = fn;
+      return () => undefined;
+    },
+  };
   let n = 0;
   const source = vi.fn(async () => token(++n));
   const tokens = new TokenCache(source);
@@ -73,7 +78,7 @@ function setup(responses: ((url: string, init: RequestInit) => Response)[], answ
   const request = vi.fn(async () => answer);
   exposeBackendProxy(host as never, { tokens, request, fetch: doFetch as never });
   const ctx = (appId = "a.web") => ({ caller: { kind: "app", appId, instanceId: "i1" }, callerVersion: "1.2.0", signal: new AbortController().signal, deadline: Infinity });
-  const call = (req: FetchRequest, c: unknown = ctx()) => impl!(req, c);
+  const call = (req: FetchRequest, c: unknown = ctx()) => impl!(c, req);
   return { call, calls, request, source, ctx };
 }
 

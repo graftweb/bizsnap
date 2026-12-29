@@ -9,7 +9,7 @@ const nav = app.remote("host", Nav);
 await nav.open({ path: "/crm/deals/42" });
 
 const perm = app.remote("host", Perm);
-const { granted } = await perm.request.with({ timeoutMs: 0 })(["host:users.read"], { reason: "Pick an owner" });
+const { granted } = await perm.request(["host:users.read"], { reason: "Pick an owner" });
 
 await app.remote("host", Ui).toast({ title: "Saved", level: "success" });
 ```

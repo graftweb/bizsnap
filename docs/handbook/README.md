@@ -2,7 +2,7 @@
 
 > 适用对象：BizSnap Shell 开发者、Mini App 开发者、设计师。
 > 实现：设计令牌、主题同步与组件在 [`@bizsnap/ui`](../../packages/ui)（令牌数值以 `packages/ui/css/theme.css` 为准，本手册的表格与之同步）；Mini App 模板在 [`templates/`](../../templates)；Shell 提供给 App 的方法在 [`@bizsnap/sdk`](../../packages/sdk)。
-> 标注约定：**〔待定〕** = 尚待产品确认的取值（如品牌色）；**〔上游〕** = 依赖 Graft / Rootstock 的改进。
+> 标注约定：**〔待定〕** = 尚待产品确认的取值（如品牌色）。
 > 规范用语：**必须** / **不得** 为强制要求（发布检查会校验）；**应** / **不应** 为强烈建议；**可** 为可选。
 
 ---
@@ -338,14 +338,13 @@ Mini App：@bizsnap/ui/react  <BizSnapProvider>（或 syncTheme(app)）→ apply
 
 ### 4.3 防止闪烁
 
-加载顺序：iframe 创建 → 运行时 loader 页 → App 文档 → `connect()` 完成 → 首次渲染。主题只在 connect 后可得，因此：
+加载顺序：iframe 创建 → 运行时 loader 页 → App 文档 → `connect()` 完成 → 首次渲染。Graft 0.5 起，模式和语言在 App 连接之前就已到达文档：运行域的 `/__graft/context.js` 在首次绘制前给 `<html>` 设置 `data-graft-theme`（`light`/`dark`）、`data-graft-locale` 与 `color-scheme`，之后随 Host 切换保持同步。因此：
 
-1. Host **必须**给 iframe 设置与当前模式一致的 `color-scheme`（Host 全局 CSS：`.dark [data-graft-app] iframe { color-scheme: dark }`），使加载期画布颜色正确。
-2. Host 在 `<GraftApp fallback>` 中显示与主题一致的骨架屏。
-3. App 的 `index.html` **应**写 `<meta name="color-scheme" content="light dark">`，且 `html, body` 背景使用 `var(--background)`（不得硬编码白色）。
-4. `GraftProvider` 在 connect 前只渲染 fallback，`BizSnapProvider` 在 `useLayoutEffect` 中应用主题，首帧内容即为正确主题。
-
-根治需 Graft 在 connect 之前就把主题交给 App〔上游〕。
+1. `@bizsnap/ui/theme.css` 的暗色令牌同时作用于 `.dark` 与 `:root[data-graft-theme="dark"]`（Tailwind 的 `dark:` 变体也一样），App 的 CSS 一加载就是正确的模式，无需等 connect。
+2. App 的 `html, body` 背景**必须**使用 `var(--background)`（不得硬编码白色）。
+3. Host 在 `<GraftApp fallback>` 中显示与主题一致的骨架屏。
+4. 租户令牌（主色、密度、字体缩放）只随 `context.theme` 在 connect 后到达，由 `BizSnapProvider` 在 `useLayoutEffect` 中应用；`GraftProvider` 在 connect 前只渲染 fallback，首帧内容即为最终主题。
+5. CSP 只允许带 nonce 的脚本的 App 拿不到提前的主题，退回到 connect 后应用。
 
 ### 4.4 租户品牌定制
 
@@ -577,11 +576,11 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 | `Ui`（`bizsnap.ui`） | `toast({ title, description?, level?: "info"\|"success"\|"warning"\|"error", action?: { label }, durationMs? })` → 是否点了 action | 全局反馈 | 桌面右上、移动端顶部；默认 5s 消失，错误应设 `durationMs: 0` 由用户关闭；同一 App 限频 |
 | | `confirm({ title, description?, confirmLabel?, cancelLabel?, destructive? })` → `boolean` | 遮罩整个窗口的确认 | 仅用于不可逆且影响范围超出当前页面的操作；普通删除用 App 内 AlertDialog |
 | | `shortcut(key)` → 是否已处理 | 转发全局快捷键（⌘K、Esc …） | `<BizSnapProvider>` 已自动转发（`isShellShortcut`），App 无需调用 |
-| `Perm`（`bizsnap.perm`） | `check(perms)` → `Record<perm, boolean>`、`request(perms, { reason? })` → `{ granted, denied }`；事件 `changed` `{ granted, revoked }` | 用户委托权限 | 弹窗只由 Host 绘制；`reason` 一句话、说明用途；`request` 调用时设 `timeoutMs: 0`（等待用户） |
+| `Perm`（`bizsnap.perm`） | `check(perms)` → `Record<perm, boolean>`、`request(perms, { reason? })` → `{ granted, denied }`；事件 `changed` `{ granted, revoked }` | 用户委托权限 | 弹窗只由 Host 绘制；`reason` 一句话、说明用途；`request` 等待用户回答，不会超时 |
 | `Notify`（`bizsnap.notify`） | 事件 `received` `{ id, title, body?, path?, appId, createdAt }` | 通知到达时刷新相关数据（展示由 Host 负责） | 发送通知由后端完成（§10.4） |
 | `Audit`（`bizsnap.audit`） | `log({ action: "<对象>.<动作>", target?, data? })` | 前端业务审计 | 应优先在后端记录；`data` ≤ 8 KiB |
 | `Widget`（`bizsnap.widget`） | `setTitle(t \| null)`、`setBadge(b \| null)`、`openSettings()` | 仅小部件实例 | §10.5 |
-| Graft context | `theme`、`locale`、`params` | 主题、语言、挂载参数（小部件为 `{ widget, placement, config, size }`） | §4 |
+| Graft context | `theme`、`locale`、`timeZone`、`user`、`params` | 主题、语言、用户的时区（IANA 名）、当前用户（`{ id, displayName, avatar? }`，只用于显示）、挂载参数（小部件为 `{ widget, placement, config, size }`） | §4；日期时间按 `timeZone` 格式化 |
 
 `perm.request` 的弹窗由 Host 绘制（桌面为对话框，手机为底部 Sheet），列出 App 的理由与权限全名：
 
@@ -606,7 +605,7 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 | 自定义 | min [2, 2]，max [12, 8] | | |
 
 - **必须**声明 `default`，**应**声明 `min` / `max`；小部件内容必须在 `min` 到 `max` 的任何尺寸下可用（用 `@container` 适配：窄时隐藏次要信息、图表变迷你图）。
-- 高度由网格决定，小部件不得依赖内容撑高；内容超出时内部滚动（只允许纵向）。用户可在 `min` 到 `max` 之间调整尺寸，新尺寸经 `params.size` 到达。按内容自适应高度〔上游〕。
+- 高度由网格决定，小部件不得依赖内容撑高；内容超出时内部滚动（只允许纵向）。用户可在 `min` 到 `max` 之间调整尺寸，新尺寸经 `params.size` 到达。按内容自适应高度暂不支持（Graft 0.5 已提供 `autoHeight`，网格布局是否采用〔待定〕）。
 - 移动端单列，高度保持声明的行数。
 
 #### 10.5.2 外观与行为
@@ -716,10 +715,11 @@ v0.1 只列清单与关键规则，详细规格（变体、状态、尺寸、可
 | 底部导航收藏项 | 固定 2 个还是可配置 | §11.1 |
 | 性能基准 | 热/冷启动目标需 E2E 基准验证 | §10.6 |
 | 对比度 | 令牌数值需 CI 校验后定稿 | §3.1.6 |
-| 〔上游〕 | 小部件按内容自适应高度；App 连接前即可拿到主题（避免首帧闪烁） | §4.3、§10.5 |
+| 小部件自适应高度 | 是否在网格中采用 Graft 的 `autoHeight` | §10.5 |
 
 ### 12.5 变更日志
 
+- v0.1.3：Graft 0.5：首帧主题（§4.3，`data-graft-theme`）、`context.user` 与 `context.timeZone`（§10.3）、`Perm.request` 与 `Ui.confirm` 不会超时。
 - v0.1.2：补充界面截图（`images/`：`npm run dev:full` 中安装 `examples/crm` 与 `examples/sales-report` 后截取，1280×800 与 390×844）。
 - v0.1.1：焦点环不透明（≥ 3:1）并用 2px；语义色 subtle 背景改在 oklab 中混合（oklch 会让绿色在白底上偏红）；窄视口控件高 40px、卡片内边距 16px；对话框标题与卡片标题 18/600；Button sm 32 / lg 40；窄视口对话框为底部 Sheet；组件自带文字随 locale。
 - v0.1：初稿。第 3、4、5、10、11 章完整，第 6–8 章为概要；令牌数值与 `packages/ui/css/theme.css` 同步，待对比度校验。Host 方法清单与 `@bizsnap/sdk` 契约同步。

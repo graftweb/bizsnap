@@ -100,7 +100,7 @@ acme-crm-1.2.0.bizsnap
 └─ assets/icon.svg …
 ```
 
-- BizSnap 的字段**不写进 `graft.json`**：Graft 会把未知字段报成 `unknown-field` 警告（G3）。前后端各自的清单保持原样，可以单独用 `graft check` 和 `rootstock check` 校验。
+- BizSnap 的字段**不写进 `graft.json`**：Graft 0.4 会把未知字段报成 `unknown-field` 警告（G3；0.5.0 起有 `extensions`，但 `bizsnap.json` 已经承担这个角色，不再迁移）。前后端各自的清单保持原样，可以单独用 `graft check` 和 `rootstock check` 校验。
 - 子 App 的 id 用 `<vendor>.<package>.<module>`，同一个包共用前缀，便于写 allow list（如 `acme.crm.*`）。BizSnap 保留 `bizsnap.*` 命名空间。
 
 ### 3.2 清单 `bizsnap.json`（草案）
@@ -227,13 +227,13 @@ acme-crm-1.2.0.bizsnap
 | `bizsnap.user` | `me()` → `{ id, name, email?, avatarUrl?, locale, timeZone, roles, tenant: { id, name } }` | 只含显示信息，不含凭据 | 无 |
 | `bizsnap.nav` | `open(target, { replace?, newTab?, panel? })`、`hrefFor(target)`、`closePanel()`；`target` 为 `{ path }` 或 `{ app, route? }` | 跨 App 跳转、生成链接；`panel: true` 在侧边面板中打开某 App 的路由（URL 中保留，刷新后仍在）；App 内部路由照常用自己的路由器 | 无 |
 | `bizsnap.ui` | `toast(opts)` → 是否点了操作按钮、`confirm(opts)` → `boolean`、`shortcut(key)` → 是否已处理 | Host 级 UI；焦点在 iframe 内时，SDK 转发全局快捷键 | 无（有频率限制） |
-| `bizsnap.perm` | `check(perms)` → `Record<perm, boolean>`、`request(perms, { reason? })` → `{ granted, denied }`；事件 `changed` → `{ granted, revoked }` | 见 §6；`request` 调用时设 `timeoutMs: 0` | 无 |
+| `bizsnap.perm` | `check(perms)` → `Record<perm, boolean>`、`request(perms, { reason? })` → `{ granted, denied }`；事件 `changed` → `{ granted, revoked }` | 见 §6；`request` 等待用户回答，不会超时 | 无 |
 | `bizsnap.notify` | 事件 `received` → `{ id, title, body?, path?, appId, createdAt }` | 前端只接收；发送由 App 后端调用 `bizsnap.platform`（需 `app:bizsnap.platform:notify.send`） | 无 |
 | `bizsnap.audit` | `log(entry)` | 前端业务审计的便捷入口；Host 写入调用方的 appId 和版本 | `app:bizsnap.platform:audit.write` |
 | `bizsnap.widget` | `setTitle(t \| null)`、`setBadge(b \| null)`、`openSettings()`；参数见 `WidgetParams`（`widget, placement, config, size`） | 只对小部件实例有效 | 无 |
 | context | `app.context.theme` `{ mode, tokens }`、`locale`、`params` | 由 Graft 原生提供 | — |
 
-- **默认的调用控制**：Host 方法对所有已安装的 App 开放，敏感方法在实现里检查 `ctx.caller` 和权限（Graft 的 `policy.canCall` 是同步的，拿不到参数，见 G9）。用 `policy.canCall` 加一条规则：App 方法只允许同一个包内的 App 互相调用，或者 `bizsnap.json` 的 `requires.packages` 声明过的依赖包。
+- **默认的调用控制**：Host 方法对所有已安装的 App 开放，敏感方法在实现里检查 `ctx.caller` 和权限（`policy.canCall` 拿不到参数，见 G12）。用 `policy.canCall` 加一条规则：App 方法只允许同一个包内的 App 互相调用，或者 `bizsnap.json` 的 `requires.packages` 声明过的依赖包。
 - **审计**：Shell 在 Host 方法这一层统一记录谁、哪个 App 和版本、做了什么，异步批量写入 `bizsnap.platform`。Graft 的 `host.trace` 只用于调试。
 
 ### 5.2 后端：Rootstock
@@ -287,7 +287,7 @@ App 前端（@bizsnap/sdk）            Shell PermissionBroker                 H
 ```
 
 - **弹窗只能由 Host 绘制**，App 不能伪造或遮挡它。同一个 App 的弹窗限频（例如被拒后 10 分钟内不再询问），并提供“拒绝且不再询问”。
-- **超时**：`perm.request` 用 `timeoutMs: 0` 调用，Host 把 `policy.maxTimeoutMs` 调到 10 分钟；或者用两段式：先返回 `pending`，再发 `bizsnap.perm.changed` 事件（G4）。
+- **超时**：Shell 把 `bizsnap.perm.request` 和 `bizsnap.ui.confirm` 声明为交互式方法（`interactive: true`，G4），调用没有截止时间，只能取消。`rootstock.fetch` 不是交互式方法：可能触发询问的后端调用由 App 自己用 `backend(app, { timeoutMs: 0 })` 发出。
 - **被动信号**：Rootstock 的 `requireScope` 返回的 `E_FORBIDDEN` 中 `detail.missing` 是本地名（R2）。我们在 `@bizsnap/server-sdk` 里约定一种错误体，App 后端用 `needDelegation([...全名])` 返回 `403 { code: "BIZSNAP_PERMISSION_REQUIRED", permissions }`。如果目标 App 或平台 App 拒绝了跨 App 调用，调用方把错误透传给前端。Shell 用自己包装的 fetch 代理识别这种响应（`rootstockProxy` 只在 401 时重试，见 R3）。
 - **离线**：App 申请了 `offline` 时，用户首次授权会同时写入 Rootstock 的 `PUT /v1/users/{u}/consents/{app}`；用户角色变化时，Host 重写或删除这份 consent（R5）。
 
@@ -321,7 +321,7 @@ App 前端（@bizsnap/sdk）            Shell PermissionBroker                 H
 Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录对齐：
 
 1. 登录、目录变更推送（SSE）或定时轮询时，请求 `GET /api/catalog`，返回 `[{ appId, version, contentHash, url }]`，按用户权限过滤。
-2. 和 `host.apps.list()` 对比：缺的就 `install({ url })`，然后**核对 `installed.contentHash` 和期望值是否一致**，不一致就卸载并报警（G2 修复前的绕行）；版本不对就 `setActiveVersion`；多余的就 `uninstall`。
+2. 和 `host.apps.list()` 对比：内容不同的就 `install({ url }, { expect: { contentHash, appId, version } })`：已有这份内容时直接激活，不下载；下载到的不是这份内容时 Graft 报 `E_PACKAGE_MISMATCH`，什么都不写（G2）。多余的就 `uninstall`。
 3. 首屏只同步“路由和固定项需要的 App”，其他的在空闲时同步，并用 `host.prewarm` 预热。
 
 ---
@@ -330,7 +330,7 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 
 - **设计令牌**沿用 shadcn 的变量名（`--background`、`--primary` 等，生成的组件可以直接用），再加上 `--bs-*` 前缀的语义色、密度、布局、动效令牌。颜色用 OKLCH，中性色带一点冷调，主色是企业蓝（先用占位值）。正文字号 14px，圆角 8px，间距以 4px 为单位。
 - **令牌分发**：亮、暗两套令牌打包在 `@bizsnap/ui/theme.css` 里，随每个 Mini App 一起发布。运行时通过 Graft 的 `host.setContext({ theme: { mode, tokens } })` 只同步 `mode` 和白名单内可覆盖的令牌：品牌色、`--radius`、密度、字号缩放。App 端用 `applyTheme` 校验后写到 `<html>` 上。
-- **减少闪烁**：Shell 给 iframe 设置 `color-scheme`，骨架屏和主题一致；`GraftProvider` 在 connect 之前只渲染 fallback。根治要靠 Graft 在 connect 之前就提供主题（G5）。
+- **首帧主题**：Graft 0.5.0 起，iframe 的 name 带上 `theme.mode` 和 `locale`，运行域的 `/__graft/context.js` 在首次绘制前设置 `<html>` 的 `data-graft-theme`、`data-graft-locale` 和 `color-scheme`（G5），深色 Host 不再闪出浅色帧。主题 token 仍在 connect 之后由 `BizSnapProvider` 应用；在那之前 `GraftProvider` 只渲染 fallback。
 - **字体**：Graft 的 CSP 只允许 `font-src 'self' data:`，所以拉丁字体 Geist 打包在 App 内，中文用系统字体，禁止外链字体。
 - **浮层**：iframe 内的 Dialog、Sheet、Popover 只遮住内容区，手册明确接受这一点。Toast、全局确认、授权弹窗、命令面板走 Host 方法。
 - **令牌版本契约**：`--bs-tokens-version`，包清单中声明 `designTokens: "^1"`；令牌只增加、不修改。
@@ -380,15 +380,15 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 
 | # | 问题 | 影响 | 解决方案（第一版） | 长期方案 |
 |---|---|---|---|---|
-| 1 | Graft 的 registry 和 storage 在浏览器里 | 管理员装一次，所有用户不会自动可用；每台设备都要完整下载 | 服务端包目录 + CatalogSync；核对 contentHash；业务数据只放 Rootstock | G2：期望 hash 校验、增量安装 |
+| 1 | Graft 的 registry 和 storage 在浏览器里 | 管理员装一次，所有用户不会自动可用；每台设备都要完整下载 | 服务端包目录 + CatalogSync；按 contentHash 安装（`expect`）；业务数据只放 Rootstock | G2：增量安装 |
 | 2 | 运行时弹窗授权没有平台支持 | 核心需求 | PermissionBroker + 方案 A（consent 签进 ceiling）+ 短 TTL + 约定的错误体 | R1–R4：在线委托 consent、`E_CONSENT_REQUIRED`、代理钩子、按 App 撤销 |
-| 3 | 授权弹窗等待用户时调用超时 | 授权失败 | `timeoutMs: 0` + 调大 `maxTimeoutMs`；或两段式加事件 | G4：交互式方法 |
+| 3 | 授权弹窗等待用户时调用超时 | 授权失败 | 交互式 Host 方法（Graft 0.5.0）；可能触发询问的后端调用用 `timeoutMs: 0` | G4（已解决） |
 | 4 | 多 App 包不能原子安装或升级 | 半装状态 | Installer 按依赖顺序执行 + 补偿 + 后端向前兼容 | R7：deployment group |
 | 5 | auth-requests 只针对活动部署 | 首次部署和升级时有一段报错窗口 | 解析本地清单，部署前写 grant | R6 |
 | 6 | 一页只有一个路径绑定 | 主体区一次一个 App | 设计上接受；侧面板用参数绑定 | — |
 | 7 | iframe 数量和内存（尤其移动端和 Safari） | 仪表盘卡顿 | 懒挂载、休眠、同屏上限、骨架屏；只装可信来源的 App | G11：一个 iframe 渲染多个小部件 |
-| 8 | 小部件不能按内容自适应高度 | 布局僵硬 | 网格尺寸由清单声明，Host 控制；`bizsnap.widget.resize` | G6：autoHeight |
-| 9 | 主题在 connect 之前拿不到 | 首帧闪烁 | iframe 的 `color-scheme` + 骨架屏 | G5 |
+| 8 | 小部件不能按内容自适应高度 | 布局僵硬 | 网格尺寸由清单声明，Host 控制；`bizsnap.widget.resize` | G6：`autoHeight`（Graft 0.5.0 已提供，Shell 尚未使用） |
+| 9 | 主题在 connect 之前拿不到 | 首帧闪烁 | iframe 的 `color-scheme` + 骨架屏 | G5（Graft 0.5.0 已解决） |
 | 10 | 浮层、Toast、快捷键跨不出 iframe | 体验割裂 | Host 方法提供 ui.* 和 shortcut 转发；手册写明规则 | G8 |
 | 11 | RR Framework mode 与 vite-plugin 不兼容 | 模板选型 | 用 Data mode（已实测通过） | G7 |
 | 12 | ERP 数据层：没有共享 SQL，也没有交互式事务 | 跨模块报表、库存记账 | 每个领域一个库 + 主数据服务 + 队列 saga；用条件更新或触发器实现原子性 | R8、R9 |
@@ -404,24 +404,24 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 
 ### Graft
 
-| ID | 优先级 | 问题 → 建议 |
-|---|---|---|
-| G1 | P0 | `createHost` 没有暴露 registry 的 `decide`，`host.apps` 也没有 `grant/setGrant`，这和 rootstock-graft 文档不符 → 暴露出来，并且修改 grant 后重新加载运行中的实例 |
-| G2 | P0 | `install({url})` 不能校验预期的 contentHash，也不能增量安装 → 增加 `expect.contentHash`、已安装时短路、从 PackageIndex 加 blob 增量安装；文档增加“企业部署：服务端目录同步”一节 |
-| G3 | P1 | 清单没有扩展字段规范 → 增加 `extensions: { "<ns>": … }` 或 `x-*`，不报警告 |
-| G4 | P1 | 等待用户操作的 Host 方法会超时 → `ctx.extendDeadline`，或 `expose(..., { interactive: true })` |
-| G5 | P1 | 主题和语言在 connect 之前拿不到，loader 页面和 iframe 都没有设置 `color-scheme` → 通过 frame seed 或早期脚本提前提供，并加 `@graftweb/app/theme` 辅助函数 |
-| G6 | P1 | 没有内容尺寸上报 → `mount({ autoHeight })` / `<GraftApp autoHeight>` |
-| G7 | P1 | vite-plugin 不兼容 Vite Environment API 和 RR Framework mode（`closeBundle` 用了顶层 outDir；打包早于 SPA 的 index.html 生成；dev 不经过 `transformIndexHtml`，history 脚本没有注入）→ 按环境取 outDir，提供 `packAfter: "app"`，用中间件改写 HTML |
-| G8 | P1 | React Router 8 没有进 e2e 矩阵；文档只写了 RR7；`create` 模板版本过旧（Vite 6，没有路由模板）→ 补上 RR8（Data/Framework）e2e，增加 react-router 模板 |
-| G9 | P2 | `<GraftApp>` 不能设置 iframe 的 className/style（`react/src/host.tsx`）→ 增加 `frame={{ className, style }}`，并允许更新 |
-| G10 | P2 | App 请求 Host 导航没有标准 → `app.host.navigate` + `policy.onNavigateRequest`；shim 把 `target=_top` 链接转成这个请求 |
-| G11 | P2 | Host 级 UI 没有约定（toast、confirm、快捷键转发）→ 可选的 `graft.ui.*` 契约，并写进 describeForAI |
-| G12 | P2 | `policy.canCall` 只能同步返回，拿不到参数 → 支持异步，或提供 `host.use()` 中间件 |
-| G13 | P2 | context 里没有 user 和 timeZone → 可选的 `context.user`（只放显示信息）和 `timeZone` |
-| G14 | P2 | 仪表盘场景 iframe 太多 → 允许一个实例渲染多个区域，并写一份最佳实践 |
-| G15 | P2 | 开发宿主不能切换主题或 locale；tokens 没有命名约定 → dev 面板；推荐沿用 shadcn 的变量名 |
-| G16 | P2 | 没有多 App 打包工具 → 由 pack 提供“多个 .graft 打成一包”的读写和校验（可选） |
+| ID | 优先级 | 问题 → 建议 | 状态 |
+|---|---|---|---|
+| G1 | P0 | `createHost` 没有暴露 registry 的 `decide`，`host.apps` 也没有 `grant/setGrant`，这和 rootstock-graft 文档不符 → 暴露出来，并且修改 grant 后重新加载运行中的实例 | 0.5.0 已解决（`policy.decideGrant`、`host.apps.grant/setGrant`） |
+| G2 | P0 | `install({url})` 不能校验预期的 contentHash，也不能增量安装 → 增加 `expect.contentHash`、已安装时短路、从 PackageIndex 加 blob 增量安装；文档增加“企业部署：服务端目录同步”一节 | 0.5.0 部分解决：`install(source, { expect })`、`host.apps.has`；增量安装未做 |
+| G3 | P1 | 清单没有扩展字段规范 → 增加 `extensions: { "<ns>": … }` 或 `x-*`，不报警告 | 0.5.0 已解决（`extensions`） |
+| G4 | P1 | 等待用户操作的 Host 方法会超时 → `ctx.extendDeadline`，或 `expose(..., { interactive: true })` | 0.5.0 已解决（`interactive: true`） |
+| G5 | P1 | 主题和语言在 connect 之前拿不到，loader 页面和 iframe 都没有设置 `color-scheme` → 通过 frame seed 或早期脚本提前提供，并加 `@graftweb/app/theme` 辅助函数 | 0.5.0 已解决（`/__graft/context.js`、iframe `color-scheme`） |
+| G6 | P1 | 没有内容尺寸上报 → `mount({ autoHeight })` / `<GraftApp autoHeight>` | 0.5.0 已解决（`autoHeight`） |
+| G7 | P1 | vite-plugin 不兼容 Vite Environment API 和 RR Framework mode（`closeBundle` 用了顶层 outDir；打包早于 SPA 的 index.html 生成；dev 不经过 `transformIndexHtml`，history 脚本没有注入）→ 按环境取 outDir，提供 `packAfter: "app"`，用中间件改写 HTML | 0.5.0 已解决 |
+| G8 | P1 | React Router 8 没有进 e2e 矩阵；文档只写了 RR7；`create` 模板版本过旧（Vite 6，没有路由模板）→ 补上 RR8（Data/Framework）e2e，增加 react-router 模板 | 0.5.0 已解决 |
+| G9 | P2 | `<GraftApp>` 不能设置 iframe 的 className/style（`react/src/host.tsx`）→ 增加 `frame={{ className, style }}`，并允许更新 | 0.5.0 已解决（`frame`、`setFrameAttributes`） |
+| G10 | P2 | App 请求 Host 导航没有标准 → `app.host.navigate` + `policy.onNavigateRequest`；shim 把 `target=_top` 链接转成这个请求 | 未解决 |
+| G11 | P2 | Host 级 UI 没有约定（toast、confirm、快捷键转发）→ 可选的 `graft.ui.*` 契约，并写进 describeForAI | 未解决 |
+| G12 | P2 | `policy.canCall` 只能同步返回，拿不到参数 → 支持异步，或提供 `host.use()` 中间件 | 0.5.0 已解决（异步 `canCall`，非布尔结果一律拒绝） |
+| G13 | P2 | context 里没有 user 和 timeZone → 可选的 `context.user`（只放显示信息）和 `timeZone` | 0.5.0 已解决 |
+| G14 | P2 | 仪表盘场景 iframe 太多 → 允许一个实例渲染多个区域，并写一份最佳实践 | 0.5.0 只补了文档（多 App 仪表盘） |
+| G15 | P2 | 开发宿主不能切换主题或 locale；tokens 没有命名约定 → dev 面板；推荐沿用 shadcn 的变量名 | 0.5.0 已解决 |
+| G16 | P2 | 没有多 App 打包工具 → 由 pack 提供“多个 .graft 打成一包”的读写和校验（可选） | 未解决 |
 
 ### Rootstock
 

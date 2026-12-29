@@ -17,3 +17,9 @@ it("sets no text size on html", () => {
     expect(m[2]!.replace(/font-size:\s*calc\(100% \* var\(--bs-font-scale\)\)/, "")).not.toMatch(/font-size/);
   }
 });
+
+// Before an app connects, only the runtime origin's data-graft-theme says the host is dark.
+it("applies the dark values to data-graft-theme=dark", () => {
+  expect(css).toMatch(/^:root\[data-graft-theme="dark"\],\n\.dark \{\n {2}--background:/m);
+  expect(css).toMatch(/@custom-variant dark \(&:where\([^)]*\[data-graft-theme="dark"\] \*\)\)/);
+});
