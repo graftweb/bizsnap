@@ -288,9 +288,12 @@
   ::after {
     @apply border-border outline-ring/50;
   }
-  html,
+  html {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  /* Body text size on body only: on html it would change the rem every size is measured in. */
   body {
-    @apply bg-background text-foreground font-sans text-sm antialiased;
+    @apply text-sm;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
