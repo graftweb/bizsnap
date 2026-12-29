@@ -47,6 +47,14 @@ it("asks for the CRM's exported scope when the user has not allowed it", async (
   expect(await res.json()).toMatchObject({ error: { code: PERMISSION_REQUIRED, permissions: ["app:acme.crm.web:crm.read"] } });
 });
 
+it("asks for the CRM's scope when the gateway names none", async () => {
+  // What the gateway answers before the user allows any of the CRM's scopes: no scope of the target is left.
+  crmAnswer = Response.json({ error: { code: "E_FORBIDDEN", message: "acme.crm.web: no scope of the target is allowed" } }, { status: 403 });
+  const res = await summary();
+  expect(res.status).toBe(403);
+  expect(await res.json()).toMatchObject({ error: { code: PERMISSION_REQUIRED, permissions: ["app:acme.crm.web:crm.read"] } });
+});
+
 it("does not ask for a scope the app was not granted", async () => {
   // A scope the CRM does not export never enters this app's grant: no dialog can give it.
   crmAnswer = Response.json({ error: { code: "E_SCOPE_NOT_GRANTED", message: "not granted", detail: { notGranted: ["crm.write"] } } }, { status: 403 });

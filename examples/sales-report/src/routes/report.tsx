@@ -2,7 +2,7 @@ import { ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
 import { useRemote } from "@graftweb/react/app";
 import { Nav } from "@bizsnap/sdk";
 import { Button, Card, CardContent, CardHeader, CardTitle, DataTable, EmptyState, Page, PageHeader, StatCard, type DataColumn } from "@bizsnap/ui/components";
-import { useApi, type Row } from "../api";
+import { ApiError, useApi, type Row } from "../api";
 import { useT } from "../i18n";
 import { useLoad } from "../use-load";
 
@@ -35,11 +35,17 @@ export function Component() {
       : []),
   ];
 
+  // What happened and what to do, in the user's language; the code only for whoever looks into it.
+  const describe = (e: Error) => {
+    const code = e instanceof ApiError ? e.code : undefined;
+    return (code === "CRM_UNAVAILABLE" ? t.crmUnavailable : t.tryAgain) + (code ? " " + t.errorCode + ": " + code : "");
+  };
+
   if (summary.error) {
     return (
       <Page>
         <PageHeader title={t.report} />
-        <EmptyState icon={<TriangleAlertIcon />} title={t.loadFailed} description={summary.error.message} action={<Button variant="outline" onClick={summary.reload}>{t.retry}</Button>} />
+        <EmptyState icon={<TriangleAlertIcon />} title={t.loadFailed} description={describe(summary.error)} action={<Button variant="outline" onClick={summary.reload}>{t.retry}</Button>} />
       </Page>
     );
   }

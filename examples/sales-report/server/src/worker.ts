@@ -1,7 +1,7 @@
 // The report's backend. It keeps no data: it reads the CRM's deals for the user, with the scope the CRM exports
 // (app:acme.crm.web:crm.read; bizsnap.json requires acme.crm and names the permission in "delegated").
 import { defineWorker, router } from "@graftweb/rootstock";
-import { fromRootstock, requiredPermissions } from "@bizsnap/server-sdk";
+import { fromRootstock, needDelegation, requiredPermissions } from "@bizsnap/server-sdk";
 import type { Env } from "../rootstock-env";
 
 const CRM = "acme.crm.web";
@@ -47,6 +47,9 @@ const api = router<Env>().get("/summary", { scope: "report.read", user: true }, 
   if (res.status === 403 && requiredPermissions(await res.clone().json().catch(() => undefined))) return res;
   if (!res.ok) {
     const code = ((await res.json().catch(() => ({}))) as { error?: { code?: string } }).error?.code ?? "E_" + res.status;
+    // Before the user allows it (and without the administrator trusting it for everyone) the gateway gives this app
+    // no CRM scope at all and answers E_FORBIDDEN itself, without naming one: ask for the one the report needs.
+    if (res.status === 403 && code === "E_FORBIDDEN") return needDelegation([`app:${CRM}:crm.read`]);
     console.error("the CRM refused:", code);
     return Response.json({ error: { code: "CRM_UNAVAILABLE", message: "the CRM answered " + res.status + " " + code } }, { status: 502 });
   }
