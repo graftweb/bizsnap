@@ -9,25 +9,25 @@
 
 | 部署 | Shell 地址 | 租户解析 |
 |---|---|---|
-| SaaS | \`https://<tenant>.<BASE_DOMAIN>\` | 子域名的第一段 |
-| 企业自有账户（单租户） | \`https://<任意域名>\` | 固定为 \`DEFAULT_TENANT\` |
-| 本地开发 | \`http://localhost:<port>\` | 请求头 \`X-BizSnap-Tenant: <tenant>\`，或使用 \`DEFAULT_TENANT\` |
+| SaaS | `https://<tenant>.<BASE_DOMAIN>` | 子域名的第一段 |
+| 企业自有账户（单租户） | `https://<任意域名>` | 固定为 `DEFAULT_TENANT` |
+| 本地开发 | `http://localhost:<port>` | 请求头 `X-BizSnap-Tenant: <tenant>`，或使用 `DEFAULT_TENANT` |
 
-- 租户 id 规则：\`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$\`（与 Rootstock 租户 id 相同，BizSnap 租户和 Rootstock 租户一一对应）。
-- Shell 与 Host 后端同源：Shell 的静态文件由同一个 Worker（静态资源绑定）提供，所有 API 都在 \`/api\` 下，App 回调 Host 用的接口在 \`/host/v1\` 下。
+- 租户 id 规则：`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`（与 Rootstock 租户 id 相同，BizSnap 租户和 Rootstock 租户一一对应）。
+- Shell 与 Host 后端同源：Shell 的静态文件由同一个 Worker（静态资源绑定）提供，所有 API 都在 `/api` 下，App 回调 Host 用的接口在 `/host/v1` 下。
 
 ### 1.2 认证
 
-- **会话 Cookie**：\`__Host-bizsnap_session\`（\`HttpOnly; Secure; SameSite=Lax; Path=/\`）。本地 http 开发时改用 \`bizsnap_session\`，并去掉 \`Secure\`。会话 30 天滑动过期，空闲 7 天失效。
-- **CSRF**：除 \`GET/HEAD/OPTIONS\` 外，所有 \`/api\` 请求都必须满足两条：带 \`Origin\` 头且与 Shell 同源；请求体为 \`application/json\`（上传接口为 \`application/octet-stream\`）。不满足时返回 \`403 E_CSRF\`。
-- **\`/host/v1\`**：只接受 Rootstock 签发的 Host 令牌（\`Authorization: Bearer\`，\`aud: "host"\`），由 \`createHostVerifier\` 校验，不认会话 Cookie。
-- **运营接口** \`/api/operator/*\`：\`Authorization: Bearer <OPERATOR_KEY>\`。
+- **会话 Cookie**：`__Host-bizsnap_session`（`HttpOnly; Secure; SameSite=Lax; Path=/`）。本地 http 开发时改用 `bizsnap_session`，并去掉 `Secure`。会话 30 天滑动过期，空闲 7 天失效。
+- **CSRF**：除 `GET/HEAD/OPTIONS` 外，所有 `/api` 请求都必须满足两条：带 `Origin` 头且与 Shell 同源；请求体为 `application/json`（上传接口为 `application/octet-stream`）。不满足时返回 `403 E_CSRF`。
+- **`/host/v1`**：只接受 Rootstock 签发的 Host 令牌（`Authorization: Bearer`，`aud: "host"`），由 `createHostVerifier` 校验，不认会话 Cookie。
+- **运营接口** `/api/operator/*`：`Authorization: Bearer <OPERATOR_KEY>`。
 
 ### 1.3 错误
 
 所有错误都用同一种响应体：
 
-\`\`\`ts
+```ts
 interface ErrorBody {
   error: {
     code: string;          // 例如 "E_UNAUTHENTICATED"，按 code 判断，不要按 message
@@ -36,68 +36,68 @@ interface ErrorBody {
     requestId?: string;
   };
 }
-\`\`\`
+```
 
 | code | HTTP | 含义 |
 |---|---|---|
-| \`E_UNAUTHENTICATED\` | 401 | 未登录，或会话失效 |
-| \`E_FORBIDDEN\` | 403 | 已登录，但没有这项管理权限 |
-| \`E_CSRF\` | 403 | 缺少或错误的 \`Origin\` / Content-Type |
-| \`E_NOT_FOUND\` | 404 | 资源不存在，或租户不存在 |
-| \`E_CONFLICT\` | 409 | 并发修改（\`revision\` 不符），或状态不允许（比如有安装任务正在进行） |
-| \`E_INVALID\` | 400 | 参数或请求体不合法，\`detail.issues\` 给出明细 |
-| \`E_PACKAGE_INVALID\` | 422 | \`.bizsnap\` 校验失败，\`detail.issues\` 是 \`ManifestIssue[]\` |
-| \`E_RATE_LIMITED\` | 429 | 太频繁（登录失败、授权弹窗等），带 \`Retry-After\` |
-| \`E_UPSTREAM\` | 502 | Rootstock 网关报错，\`detail\` 带上游的 \`code\` 和 \`requestId\` |
-| \`BIZSNAP_PERMISSION_REQUIRED\` | 403 | 只由 App 后端返回，Host 后端不返回；格式见 \`@bizsnap/sdk\` 的 \`permissionRequired()\` |
+| `E_UNAUTHENTICATED` | 401 | 未登录，或会话失效 |
+| `E_FORBIDDEN` | 403 | 已登录，但没有这项管理权限 |
+| `E_CSRF` | 403 | 缺少或错误的 `Origin` / Content-Type |
+| `E_NOT_FOUND` | 404 | 资源不存在，或租户不存在 |
+| `E_CONFLICT` | 409 | 并发修改（`revision` 不符），或状态不允许（比如有安装任务正在进行） |
+| `E_INVALID` | 400 | 参数或请求体不合法，`detail.issues` 给出明细 |
+| `E_PACKAGE_INVALID` | 422 | `.bizsnap` 校验失败，`detail.issues` 是 `ManifestIssue[]` |
+| `E_RATE_LIMITED` | 429 | 太频繁（登录失败、授权弹窗等），带 `Retry-After` |
+| `E_UPSTREAM` | 502 | Rootstock 网关报错，`detail` 带上游的 `code` 和 `requestId` |
+| `BIZSNAP_PERMISSION_REQUIRED` | 403 | 只由 App 后端返回，Host 后端不返回；格式见 `@bizsnap/sdk` 的 `permissionRequired()` |
 
 ### 1.4 公共类型
 
-\`\`\`ts
+```ts
 type Localized = string | Record<string, string>;   // 与 bizsnap.json 相同
 type Permission = string;                           // "app:<appId>:<scope>" | "app:<appId>:*" | "host:<scope>" | "*"
 type Timestamp = string;                            // ISO 8601，UTC
 interface Page<T> { items: T[]; cursor?: string }   // 分页：?limit=（默认 50，最大 200）&cursor=
-\`\`\`
+```
 
 ---
 
 ## 2. 会话与当前用户
 
-### \`POST /api/auth/login\`
+### `POST /api/auth/login`
 
-\`\`\`ts
+```ts
 // 请求
 { login: string; password: string }          // login 是用户名或邮箱，不区分大小写
 // 200
 interface Session { user: UserInfo; tenant: TenantInfo; admin: boolean; expiresAt: Timestamp }
-\`\`\`
+```
 
-- 成功时设置会话 Cookie。失败统一返回 \`401 E_UNAUTHENTICATED\`，不区分“用户不存在”和“密码错误”。
-- 同一 (租户, login) 连续失败 5 次后锁定 15 分钟，期间返回 \`429 E_RATE_LIMITED\`。
-- \`mustChangePassword: true\` 的用户登录后，除了 \`POST /api/auth/password\`、\`GET /api/auth/session\` 和 \`POST /api/auth/logout\`，其他接口都返回 \`403 E_PASSWORD_CHANGE_REQUIRED\`。
+- 成功时设置会话 Cookie。失败统一返回 `401 E_UNAUTHENTICATED`，不区分“用户不存在”和“密码错误”。
+- 同一 (租户, login) 连续失败 5 次后锁定 15 分钟，期间返回 `429 E_RATE_LIMITED`。
+- `mustChangePassword: true` 的用户登录后，除了 `POST /api/auth/password`、`GET /api/auth/session` 和 `POST /api/auth/logout`，其他接口都返回 `403 E_PASSWORD_CHANGE_REQUIRED`。
 
-### \`POST /api/auth/logout\` → 204
+### `POST /api/auth/logout` → 204
 
-删除当前会话，并作废该用户在本会话期间签发的 Rootstock 令牌缓存（Shell 应同时调用 \`rootstockProxy.clear()\`）。
+删除当前会话，并作废该用户在本会话期间签发的 Rootstock 令牌缓存（Shell 应同时调用 `rootstockProxy.clear()`）。
 
-### \`GET /api/auth/session\` → 200 \`Session\` | 401
+### `GET /api/auth/session` → 200 `Session` | 401
 
 Shell 启动时调用。
 
-### \`POST /api/auth/password\`
+### `POST /api/auth/password`
 
-\`\`\`ts
+```ts
 { current: string; next: string }            // next 至少 10 个字符
-\`\`\`
+```
 
 204。会让该用户的其他会话全部失效。
 
-### \`GET /api/me\` → 200 \`UserInfo\`
+### `GET /api/me` → 200 `UserInfo`
 
-与 \`@bizsnap/sdk\` 的 \`UserInfo\` 相同，Shell 用它实现 \`bizsnap.user.me()\`：
+与 `@bizsnap/sdk` 的 `UserInfo` 相同，Shell 用它实现 `bizsnap.user.me()`：
 
-\`\`\`ts
+```ts
 interface UserInfo {
   id: string; name: string; email?: string; avatarUrl?: string;
   locale: string; timeZone: string;
@@ -105,51 +105,51 @@ interface UserInfo {
   tenant: { id: string; name: string };
 }
 interface TenantInfo { id: string; name: string; logoUrl?: string; brandColor?: string }
-\`\`\`
+```
 
-### \`PATCH /api/me\`
+### `PATCH /api/me`
 
-\`\`\`ts
+```ts
 { name?: string; locale?: string; timeZone?: string; avatarUrl?: string | null }
-\`\`\`
+```
 
-→ 200 \`UserInfo\`。
+→ 200 `UserInfo`。
 
 ---
 
-## 3. Rootstock 令牌（\`rootstockProxy\` 的 \`getToken\`）
+## 3. Rootstock 令牌（`rootstockProxy` 的 `getToken`）
 
-### \`POST /api/rootstock-token\`
+### `POST /api/rootstock-token`
 
-\`\`\`ts
+```ts
 // 请求
 { azp?: string; target: string; narrow?: string }
 // azp：调用方 App id，由 Shell 从 Graft 的 ctx.caller 取得，绝不能来自 App 自己的参数；Shell 自己调用时省略。
 // narrow：App 要求收窄到的 scope（空格分隔），只能收窄。
 // 200（形状与 Rootstock 的 TokenResponse 一致，可以直接交给 rootstockProxy）
 { access_token: string; expires_in: number; scope: string; gateway: string }
-\`\`\`
+```
 
-- 服务端签出的断言：\`sub\` 是用户 id；\`azp\`；\`via: "graft"\`（省略 azp 时为 \`"direct"\`）；\`target\` 是目标 App；\`scope\` 是 ceiling（见 §5.1）；\`claims\` 见下。
-- \`claims\`（App 后端里的 \`ctx.principal.claims\`，类型由 \`@bizsnap/server-sdk\` 导出）：
+- 服务端签出的断言：`sub` 是用户 id；`azp`；`via: "graft"`（省略 azp 时为 `"direct"`）；`target` 是目标 App；`scope` 是 ceiling（见 §5.1）；`claims` 见下。
+- `claims`（App 后端里的 `ctx.principal.claims`，类型由 `@bizsnap/server-sdk` 导出）：
 
-\`\`\`ts
+```ts
 interface BizSnapClaims { name: string; roles: string[]; locale: string; tz: string; orgUnits?: string[] }
-\`\`\`
+```
 
 - 令牌有效期由 Rootstock 租户策略决定，BizSnap 默认设为 120 s。
-- ceiling 为空（这个用户对目标 App 没有任何功能权限）时，返回 \`403 E_FORBIDDEN\`，\`detail.target\` 是目标 App。
-- Rootstock 的错误（比如目标 App 没有活动部署 \`E_NO_DEPLOYMENT\`）原样放进 \`502 E_UPSTREAM\` 的 \`detail.code\`。
+- ceiling 为空（这个用户对目标 App 没有任何功能权限）时，返回 `403 E_FORBIDDEN`，`detail.target` 是目标 App。
+- Rootstock 的错误（比如目标 App 没有活动部署 `E_NO_DEPLOYMENT`）原样放进 `502 E_UPSTREAM` 的 `detail.code`。
 
 ---
 
 ## 4. 包目录（CatalogSync）
 
-### \`GET /api/catalog\` → 200 \`Catalog\`
+### `GET /api/catalog` → 200 `Catalog`
 
-只返回当前用户能用的内容：路由、小部件、快捷方式会按用户的功能权限过滤（小部件和快捷方式还要满足各自声明的 \`permissions\`）。
+只返回当前用户能用的内容：路由、小部件、快捷方式会按用户的功能权限过滤（小部件和快捷方式还要满足各自声明的 `permissions`）。
 
-\`\`\`ts
+```ts
 interface Catalog {
   revision: number;                           // 租户级，每次安装、升级、卸载都加 1；SSE 事件 catalog.changed 会带上新值
   packages: CatalogPackage[];
@@ -169,15 +169,15 @@ interface CatalogApp {
   url: string;                                // .graft 的地址，交给 host.apps.install({ url })
   hasBackend: boolean;
 }
-\`\`\`
+```
 
-### \`GET /api/catalog/apps/{appId}/{version}.graft\`
+### `GET /api/catalog/apps/{appId}/{version}.graft`
 
-返回 \`.graft\` 文件本身，\`Content-Type: application/vnd.graft.package+zip\`，\`Cache-Control: private, max-age=31536000, immutable\`。只有当前用户能用该 App 时才可下载。
+返回 `.graft` 文件本身，`Content-Type: application/vnd.graft.package+zip`，`Cache-Control: private, max-age=31536000, immutable`。只有当前用户能用该 App 时才可下载。
 
-### \`GET /api/catalog/packages/{id}/{version}/files/{path}\`
+### `GET /api/catalog/packages/{id}/{version}/files/{path}`
 
-返回包内的静态文件，只限 \`assets/\` 下的文件和小部件的配置 schema。
+返回包内的静态文件，只限 `assets/` 下的文件和小部件的配置 schema。
 
 ---
 
@@ -185,22 +185,22 @@ interface CatalogApp {
 
 ### 5.1 ceiling 的计算（实现说明，供 Shell 理解行为）
 
-\`\`\`text
+```text
 reach(azp)    = {azp} ∪ { delegate(azp) 涉及的 App 和 host }
 RBAC(u)       = 用户各角色权限的并集 ∪ BASE（所有用户都有的权限，见 §8）
 委托(u, azp)  = delegate(azp) ∩ RBAC(u) ∩ ( preTrusted(azp) ∪ consented(u, azp) )
 ceiling(u, azp, target) =
     ( target == azp ? RBAC(u) 中属于 target 的部分 : ∅ )
   ∪ 委托(u, azp) 中属于 reach(azp) 的部分
-\`\`\`
+```
 
-- Shell 自己调用时（没有 azp）：\`ceiling = RBAC(u) 中属于 target 的部分\`。
-- 为控制令牌大小（反向代理默认单个请求头最大 8 KB），ceiling 只包含该 App 能到达的资源，同一个 App 的多个 scope 合并成 \`app:<id>:*\` 的条件是 RBAC 本来就允许 \`*\`。
+- Shell 自己调用时（没有 azp）：`ceiling = RBAC(u) 中属于 target 的部分`。
+- 为控制令牌大小（反向代理默认单个请求头最大 8 KB），ceiling 只包含该 App 能到达的资源，同一个 App 的多个 scope 合并成 `app:<id>:*` 的条件是 RBAC 本来就允许 `*`。
 - “委托权限”只针对 App 访问**它自己以外**的资源。App 自己的功能只由角色决定，不会弹窗。
 
-### \`GET /api/permissions?app={appId}\` → 200 \`AppPermissions\`
+### `GET /api/permissions?app={appId}` → 200 `AppPermissions`
 
-\`\`\`ts
+```ts
 interface AppPermissions {
   app: string;
   requested: { permission: Permission; reason?: Localized }[];  // 该 App 的 delegate 申请，带 bizsnap.json 中的理由
@@ -210,21 +210,21 @@ interface AppPermissions {
   denied: Permission[];         // 用户选择了“拒绝且不再询问”的
   unavailable: Permission[];    // 申请了但用户角色不允许、或管理员没有授予，弹窗也无法给的
 }
-\`\`\`
+```
 
-### \`POST /api/permissions/check\`
+### `POST /api/permissions/check`
 
-\`\`\`ts
+```ts
 { app: string; permissions: Permission[] }  →  200 Record<Permission, boolean>
-\`\`\`
+```
 
-用于实现 \`bizsnap.perm.check\`。
+用于实现 `bizsnap.perm.check`。
 
-### \`POST /api/permissions/grant\`
+### `POST /api/permissions/grant`
 
 用户在 Shell 弹窗里点击“允许”或“拒绝”之后调用。
 
-\`\`\`ts
+```ts
 {
   app: string;
   allow: Permission[];      // 用户同意的
@@ -232,22 +232,22 @@ interface AppPermissions {
   remember?: boolean;       // deny 时：不再询问（默认 false，此时只限频 10 分钟）
 }
 → 200 { granted: Permission[]; denied: Permission[] }   // 与 bizsnap.perm.request 的 PermissionResult 相同
-\`\`\`
+```
 
-- 只能同意 \`requested\` 中、并且不在 \`unavailable\` 里的权限，其他的进入 \`denied\`。
-- 记录审计（\`permission.grant\`、\`permission.deny\`）。
-- App 申请了 \`offline\` 时，首次同意会同时写入 Rootstock 的离线 consent。
-- 推送 SSE 事件 \`permissions.changed\`（发往该用户的所有会话）。Shell 收到后应让 \`(user, azp)\` 的令牌缓存失效。
+- 只能同意 `requested` 中、并且不在 `unavailable` 里的权限，其他的进入 `denied`。
+- 记录审计（`permission.grant`、`permission.deny`）。
+- App 申请了 `offline` 时，首次同意会同时写入 Rootstock 的离线 consent。
+- 推送 SSE 事件 `permissions.changed`（发往该用户的所有会话）。Shell 收到后应让 `(user, azp)` 的令牌缓存失效。
 
-### \`DELETE /api/permissions/{appId}\`
+### `DELETE /api/permissions/{appId}`
 
-\`\`\`ts
+```ts
 { permissions?: Permission[] }   // 省略表示撤销该 App 的全部用户授权，并清掉“不再询问”
-\`\`\`
+```
 
-204。推送 \`permissions.changed\`。已签发的令牌最多在 120 s 后失效。
+204。推送 `permissions.changed`。已签发的令牌最多在 120 s 后失效。
 
-### \`GET /api/me/permissions\` → 200 \`{ items: AppPermissions[] }\`
+### `GET /api/me/permissions` → 200 `{ items: AppPermissions[] }`
 
 设置页的“已授权的 App”列表：只列出有用户授权或拒绝记录的 App。
 
@@ -255,27 +255,27 @@ interface AppPermissions {
 
 ## 6. 实时事件（SSE）
 
-### \`GET /api/events\`
+### `GET /api/events`
 
-\`text/event-stream\`。每个会话最多一条连接，再连接会断开旧的。服务端每 25 s 发一条注释行 \`: ping\`；连接最长 10 分钟，到时由服务端断开，客户端带 \`Last-Event-ID\` 重连（事件保留 5 分钟，可以补发）。
+`text/event-stream`。每个会话最多一条连接，再连接会断开旧的。服务端每 25 s 发一条注释行 `: ping`；连接最长 10 分钟，到时由服务端断开，客户端带 `Last-Event-ID` 重连（事件保留 5 分钟，可以补发）。
 
-| \`event:\` | \`data\`（JSON） | 发往 | Shell 的处理 |
+| `event:` | `data`（JSON） | 发往 | Shell 的处理 |
 |---|---|---|---|
-| \`catalog.changed\` | \`{ revision: number }\` | 租户内所有会话 | 重新 \`GET /api/catalog\` 并同步 |
-| \`permissions.changed\` | \`{ app: string; granted: Permission[]; revoked: Permission[] }\` | 该用户的所有会话 | 令牌缓存失效；向对应 App 发 \`bizsnap.perm.changed\` |
-| \`notification\` | \`NotificationInfo\`（\`@bizsnap/sdk\`） | 收件人的所有会话 | 显示通知；向相关 App 发 \`bizsnap.notify.received\` |
-| \`prefs.changed\` | \`{ keys: string[] }\` | 该用户的其他会话 | 重新读取偏好（侧边栏、仪表盘、主题） |
-| \`session.ended\` | \`{ reason: "logout" \\| "password" \\| "disabled" }\` | 被影响的会话 | 回到登录页 |
+| `catalog.changed` | `{ revision: number }` | 租户内所有会话 | 重新 `GET /api/catalog` 并同步 |
+| `permissions.changed` | `{ app: string; granted: Permission[]; revoked: Permission[] }` | 该用户的所有会话 | 令牌缓存失效；向对应 App 发 `bizsnap.perm.changed` |
+| `notification` | `NotificationInfo`（`@bizsnap/sdk`） | 收件人的所有会话 | 显示通知；向相关 App 发 `bizsnap.notify.received` |
+| `prefs.changed` | `{ keys: string[] }` | 该用户的其他会话 | 重新读取偏好（侧边栏、仪表盘、主题） |
+| `session.ended` | `{ reason: "logout" \| "password" \| "disabled" }` | 被影响的会话 | 回到登录页 |
 
 ---
 
 ## 7. 管理接口
 
-需要管理员权限（角色包含 \`host:admin\` 或 \`*\`），否则返回 \`403 E_FORBIDDEN\`。所有变更都写入 BizSnap 审计。
+需要管理员权限（角色包含 `host:admin` 或 `*`），否则返回 `403 E_FORBIDDEN`。所有变更都写入 BizSnap 审计。
 
 ### 7.1 用户
 
-\`\`\`ts
+```ts
 interface AdminUser {
   id: string; login: string; name: string; email?: string;
   roles: string[];
@@ -284,23 +284,23 @@ interface AdminUser {
   createdAt: Timestamp; lastLoginAt?: Timestamp;
   revision: number;
 }
-\`\`\`
+```
 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
-| \`GET /api/admin/users?q=&role=&status=&cursor=&limit=\` | — | \`Page<AdminUser>\` |
-| \`POST /api/admin/users\` | \`{ login, name, email?, roles?, password }\`（password 是初始密码，用户首次登录必须修改） | 201 \`AdminUser\` |
-| \`GET /api/admin/users/{id}\` | — | \`AdminUser\` |
-| \`PATCH /api/admin/users/{id}\` | \`{ name?, email?, roles?, status?, revision }\` | \`AdminUser\` |
-| \`POST /api/admin/users/{id}/password\` | \`{ password }\`（重置为临时密码） | 204 |
-| \`DELETE /api/admin/users/{id}\` | — | 204：删除用户，撤销 Rootstock 令牌与离线授权，并通知各 App 清除该用户的数据 |
+| `GET /api/admin/users?q=&role=&status=&cursor=&limit=` | — | `Page<AdminUser>` |
+| `POST /api/admin/users` | `{ login, name, email?, roles?, password }`（password 是初始密码，用户首次登录必须修改） | 201 `AdminUser` |
+| `GET /api/admin/users/{id}` | — | `AdminUser` |
+| `PATCH /api/admin/users/{id}` | `{ name?, email?, roles?, status?, revision }` | `AdminUser` |
+| `POST /api/admin/users/{id}/password` | `{ password }`（重置为临时密码） | 204 |
+| `DELETE /api/admin/users/{id}` | — | 204：删除用户，撤销 Rootstock 令牌与离线授权，并通知各 App 清除该用户的数据 |
 
-- 停用用户或修改角色时，Host 会撤销该用户在 Rootstock 上的令牌，结束其会话（停用时），并推送 \`session.ended\` 或 \`permissions.changed\`。
-- 不能停用、删除或降级最后一个管理员（\`409 E_CONFLICT\`）。
+- 停用用户或修改角色时，Host 会撤销该用户在 Rootstock 上的令牌，结束其会话（停用时），并推送 `session.ended` 或 `permissions.changed`。
+- 不能停用、删除或降级最后一个管理员（`409 E_CONFLICT`）。
 
 ### 7.2 角色
 
-\`\`\`ts
+```ts
 interface Role {
   id: string;                 // 本地 id：小写字母、数字、"."、"-"
   name: Localized;
@@ -310,19 +310,19 @@ interface Role {
   source?: { package: string; role: string };  // 由包的角色建议生成时记录来源
   revision: number;
 }
-\`\`\`
+```
 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
-| \`GET /api/admin/roles\` | — | \`{ items: Role[] }\` |
-| \`POST /api/admin/roles\` | \`{ id, name, description?, permissions }\` | 201 \`Role\` |
-| \`PATCH /api/admin/roles/{id}\` | \`{ name?, description?, permissions?, revision }\` | \`Role\` |
-| \`DELETE /api/admin/roles/{id}\` | — | 204；还有用户在用时 \`409 E_CONFLICT\`（\`detail.users\` 是人数） |
-| \`GET /api/admin/permissions\` | — | \`{ items: { permission: Permission; app?: string; description?: Localized }[] }\`，供角色编辑器列出所有可选权限（已安装 App 声明的 scope 和 Host 权限） |
+| `GET /api/admin/roles` | — | `{ items: Role[] }` |
+| `POST /api/admin/roles` | `{ id, name, description?, permissions }` | 201 `Role` |
+| `PATCH /api/admin/roles/{id}` | `{ name?, description?, permissions?, revision }` | `Role` |
+| `DELETE /api/admin/roles/{id}` | — | 204；还有用户在用时 `409 E_CONFLICT`（`detail.users` 是人数） |
+| `GET /api/admin/permissions` | — | `{ items: { permission: Permission; app?: string; description?: Localized }[] }`，供角色编辑器列出所有可选权限（已安装 App 声明的 scope 和 Host 权限） |
 
 ### 7.3 包与安装
 
-\`\`\`ts
+```ts
 interface PackageSummary {
   id: string; name: Localized; iconUrl?: string;
   installed?: { version: string; installedAt: Timestamp; status: InstallStatus };
@@ -369,29 +369,29 @@ interface InstallJob {
   steps: { name: string; appId?: string; status: "pending" | "running" | "done" | "failed" | "skipped"; error?: { code: string; message: string } }[];
   startedAt: Timestamp; endedAt?: Timestamp;
 }
-\`\`\`
+```
 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
-| \`GET /api/admin/packages\` | — | \`{ items: PackageSummary[] }\` |
-| \`POST /api/admin/packages\` | 请求体是 \`.bizsnap\` 文件（\`application/octet-stream\`，最大 50 MB） | 201 \`UploadResult\`；有 error 级问题时 \`422 E_PACKAGE_INVALID\` |
-| \`GET /api/admin/packages/{id}\` | — | \`PackageSummary & { manifest: BizSnapManifest }\`（已安装版本的清单） |
-| \`GET /api/admin/packages/{id}/plan?version=\` | — | \`InstallPlan\`（安装或升级到该版本） |
-| \`POST /api/admin/packages/{id}/install\` | \`InstallRequest\` | 202 \`InstallJob\`；未安装时为安装，已安装时为升级 |
-| \`POST /api/admin/packages/{id}/rollback\` | \`{ version }\`（必须是之前装过的版本） | 202 \`InstallJob\` |
-| \`DELETE /api/admin/packages/{id}?purge=true\|false\` | — | 202 \`InstallJob\`；\`purge\` 为 true 时立即清除后端数据，否则保留 30 天 |
-| \`GET /api/admin/packages/{id}/delegated\` | — | \`{ items: { appId, permission, preTrusted: boolean }[] }\` |
-| \`PUT /api/admin/packages/{id}/delegated\` | \`{ preTrusted: string[] }\`（格式同 \`InstallRequest.preTrusted\`） | 204；推送 \`permissions.changed\` |
-| \`PUT /api/admin/apps/{appId}/secrets/{name}\` | \`{ value }\` | 204 |
-| \`GET /api/admin/jobs/{id}\` | — | \`InstallJob\` |
-| \`GET /api/admin/jobs?package=\` | — | \`Page<InstallJob>\` |
+| `GET /api/admin/packages` | — | `{ items: PackageSummary[] }` |
+| `POST /api/admin/packages` | 请求体是 `.bizsnap` 文件（`application/octet-stream`，最大 50 MB） | 201 `UploadResult`；有 error 级问题时 `422 E_PACKAGE_INVALID` |
+| `GET /api/admin/packages/{id}` | — | `PackageSummary & { manifest: BizSnapManifest }`（已安装版本的清单） |
+| `GET /api/admin/packages/{id}/plan?version=` | — | `InstallPlan`（安装或升级到该版本） |
+| `POST /api/admin/packages/{id}/install` | `InstallRequest` | 202 `InstallJob`；未安装时为安装，已安装时为升级 |
+| `POST /api/admin/packages/{id}/rollback` | `{ version }`（必须是之前装过的版本） | 202 `InstallJob` |
+| `DELETE /api/admin/packages/{id}?purge=true\|false` | — | 202 `InstallJob`；`purge` 为 true 时立即清除后端数据，否则保留 30 天 |
+| `GET /api/admin/packages/{id}/delegated` | — | `{ items: { appId, permission, preTrusted: boolean }[] }` |
+| `PUT /api/admin/packages/{id}/delegated` | `{ preTrusted: string[] }`（格式同 `InstallRequest.preTrusted`） | 204；推送 `permissions.changed` |
+| `PUT /api/admin/apps/{appId}/secrets/{name}` | `{ value }` | 204 |
+| `GET /api/admin/jobs/{id}` | — | `InstallJob` |
+| `GET /api/admin/jobs?package=` | — | `Page<InstallJob>` |
 
-- 同一租户同一时刻只能有一个安装任务（\`409 E_CONFLICT\`）。任务在后台执行，Shell 轮询 \`GET /api/admin/jobs/{id}\`（建议间隔 1 s）。
-- 执行顺序：后端（按依赖顺序，每个后端依次 \`putGrant → putResources → putSecret → putPackage → deploy\`）全部成功后再发布前端、写入目录，\`catalog.revision\` 加 1，推送 \`catalog.changed\`。失败时对本任务已部署的后端做补偿（新装的卸载，升级的回滚），状态为 \`compensated\`。
+- 同一租户同一时刻只能有一个安装任务（`409 E_CONFLICT`）。任务在后台执行，Shell 轮询 `GET /api/admin/jobs/{id}`（建议间隔 1 s）。
+- 执行顺序：后端（按依赖顺序，每个后端依次 `putGrant → putResources → putSecret → putPackage → deploy`）全部成功后再发布前端、写入目录，`catalog.revision` 加 1，推送 `catalog.changed`。失败时对本任务已部署的后端做补偿（新装的卸载，升级的回滚），状态为 `compensated`。
 
 ### 7.4 审计
 
-\`\`\`ts
+```ts
 interface AuditRecord {
   id: string; at: Timestamp;
   source: "host" | "platform" | "business";   // host：本服务；platform：Rootstock 平台审计；business：App 写入的业务审计
@@ -402,59 +402,59 @@ interface AuditRecord {
   data?: Record<string, unknown>;
   ip?: string;
 }
-\`\`\`
+```
 
 | 方法与路径 | 响应 |
 |---|---|
-| \`GET /api/admin/audit?source=host\|platform\|business&action=&actor=&app=&from=&to=&cursor=&limit=\` | \`Page<AuditRecord>\` |
+| `GET /api/admin/audit?source=host\|platform\|business&action=&actor=&app=&from=&to=&cursor=&limit=` | `Page<AuditRecord>` |
 
-\`source=platform\` 时代理 Rootstock 的 \`GET /v1/audit\`；\`source=business\` 时代理 \`bizsnap.platform\` 的审计查询。
+`source=platform` 时代理 Rootstock 的 `GET /v1/audit`；`source=business` 时代理 `bizsnap.platform` 的审计查询。
 
 ### 7.5 App 诊断（代理 Rootstock）
 
 | 方法与路径 | 响应 |
 |---|---|
-| \`GET /api/admin/apps/{appId}/logs?limit=&after=&before=&type=&requestId=\` | Rootstock \`LogPage\` |
-| \`GET /api/admin/apps/{appId}/metrics?from=&to=&step=\` | Rootstock \`MetricsSeries\` |
-| \`GET /api/admin/apps/{appId}/deployments\` | Rootstock \`DeploymentHistory\` |
-| \`GET /api/admin/apps/{appId}/usage\` | Rootstock \`AppUsage\` |
+| `GET /api/admin/apps/{appId}/logs?limit=&after=&before=&type=&requestId=` | Rootstock `LogPage` |
+| `GET /api/admin/apps/{appId}/metrics?from=&to=&step=` | Rootstock `MetricsSeries` |
+| `GET /api/admin/apps/{appId}/deployments` | Rootstock `DeploymentHistory` |
+| `GET /api/admin/apps/{appId}/usage` | Rootstock `AppUsage` |
 
 ### 7.6 租户设置
 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
-| \`GET /api/admin/tenant\` | — | \`TenantInfo & { settings: TenantSettings }\` |
-| \`PATCH /api/admin/tenant\` | \`{ name?, logoUrl?, brandColor?, settings? }\` | 同上 |
+| `GET /api/admin/tenant` | — | `TenantInfo & { settings: TenantSettings }` |
+| `PATCH /api/admin/tenant` | `{ name?, logoUrl?, brandColor?, settings? }` | 同上 |
 
-\`\`\`ts
+```ts
 interface TenantSettings { defaultLocale: string; defaultTimeZone: string; tokenTtlSeconds: number /* 30–600，默认 120 */ }
-\`\`\`
+```
 
 ---
 
-## 8. 给 App 的 Host 接口（\`hostUrl\` = \`<Shell 地址>/host/v1\`）
+## 8. 给 App 的 Host 接口（`hostUrl` = `<Shell 地址>/host/v1`）
 
-App 后端用 \`env.RS.host().fetch(path)\` 调用，推荐通过 \`@bizsnap/server-sdk\`。Host 声明的 scope（\`PUT /v1/host-scopes\`）如下：
+App 后端用 `env.RS.host().fetch(path)` 调用，推荐通过 `@bizsnap/server-sdk`。Host 声明的 scope（`PUT /v1/host-scopes`）如下：
 
 | scope | principals | 说明 | 是否在 BASE（所有用户都有） |
 |---|---|---|---|
-| \`users.read\` | user, app | 读取用户目录（显示信息） | 是 |
-| \`org.read\` | user, app | 读取组织单元 | 是 |
-| \`push\` | app | 向用户推送实时事件，只授予 \`bizsnap.platform\` | — |
-| \`admin\` | user | 管理权限，只用于 RBAC，不会出现在 App 的令牌里 | 否 |
+| `users.read` | user, app | 读取用户目录（显示信息） | 是 |
+| `org.read` | user, app | 读取组织单元 | 是 |
+| `push` | app | 向用户推送实时事件，只授予 `bizsnap.platform` | — |
+| `admin` | — | 管理权限：只在 BizSnap 的 RBAC 中使用，**不向 Rootstock 声明**，所以不会出现在任何 App 的令牌里 | 否 |
 
 | 方法与路径 | scope | 请求 / 响应 |
 |---|---|---|
-| \`GET /host/v1/users?q=&ids=a,b&limit=\` | \`users.read\` | \`Page<DirectoryUser>\` |
-| \`GET /host/v1/users/{id}\` | \`users.read\` | \`DirectoryUser\` |
-| \`GET /host/v1/org-units\` | \`org.read\` | \`{ items: { id, name, parentId? }[] }\` |
-| \`POST /host/v1/push\` | \`push\` | \`{ userIds: string[]; event: "notification" \\| "prefs.changed"; data: unknown }\` → 202 |
+| `GET /host/v1/users?q=&ids=a,b&limit=` | `users.read` | `Page<DirectoryUser>` |
+| `GET /host/v1/users/{id}` | `users.read` | `DirectoryUser` |
+| `GET /host/v1/org-units` | `org.read` | `{ items: { id, name, parentId? }[] }` |
+| `POST /host/v1/push` | `push` | `{ userIds: string[]; event: "notification" \| "prefs.changed"; data: unknown }` → 202 |
 
-\`\`\`ts
+```ts
 interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: string; orgUnits?: string[]; status: "active" | "disabled" }
-\`\`\`
+```
 
-- 没有对应 scope 时，返回 \`403\`，响应体是 \`permissionRequired(["host:<scope>"])\`，方便调用方把它透传给前端，由 Shell 弹窗。
+- 没有对应 scope 时，返回 `403`，响应体是 `permissionRequired(["host:<scope>"])`，方便调用方把它透传给前端，由 Shell 弹窗。
 
 ---
 
@@ -462,9 +462,9 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
-| \`POST /api/operator/tenants\` | \`{ id, name, admin: { login, name, email?, password } }\` | 201 \`TenantInfo\`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer \`<ISSUER_BASE>/t/<id>\`，hostUrl，策略），声明 host scopes，并安装平台 App |
-| \`GET /api/operator/tenants\` | — | \`Page<TenantInfo & { createdAt: Timestamp }>\` |
-| \`DELETE /api/operator/tenants/{id}\` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）和 D1 中的租户数据 |
+| `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password } }` | 201 `TenantInfo`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略），声明 host scopes，并安装平台 App |
+| `GET /api/operator/tenants` | — | `Page<TenantInfo & { createdAt: Timestamp }>` |
+| `DELETE /api/operator/tenants/{id}` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）和 D1 中的租户数据 |
 
 ---
 
@@ -472,15 +472,15 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 
 | 名称 | 类型 | 说明 |
 |---|---|---|
-| \`DB\` | D1 | 主数据库 |
-| \`PACKAGES\` | R2 | \`.bizsnap\`、\`.graft\`、包内静态文件 |
-| \`HUB\` | Durable Object | 每个租户一个实例，负责 SSE 推送 |
-| \`ASSETS\` | 静态资源 | Shell 的构建产物 |
-| \`TENANT_MODE\` | var | \`"subdomain"\` \| \`"single"\` \| \`"header"\`（开发） |
-| \`BASE_DOMAIN\` | var | SaaS 的根域名 |
-| \`DEFAULT_TENANT\` | var | \`single\` / \`header\` 模式的缺省租户 |
-| \`ROOTSTOCK_URL\` | var | Rootstock 网关 |
-| \`ISSUER_BASE\` | var | 断言 issuer 的前缀 |
-| \`ROOTSTOCK_OPERATOR_KEY\` | secret | 登记 Rootstock 租户用 |
-| \`OPERATOR_KEY\` | secret | BizSnap 运营接口 |
-| \`KEY_ENCRYPTION_KEY\` | secret | 封存各租户签名私钥（AES-GCM） |
+| `DB` | D1 | 主数据库 |
+| `PACKAGES` | R2 | `.bizsnap`、`.graft`、包内静态文件 |
+| `HUB` | Durable Object | 每个租户一个实例，负责 SSE 推送 |
+| `ASSETS` | 静态资源 | Shell 的构建产物 |
+| `TENANT_MODE` | var | `"subdomain"` \| `"single"` \| `"header"`（开发） |
+| `BASE_DOMAIN` | var | SaaS 的根域名 |
+| `DEFAULT_TENANT` | var | `single` / `header` 模式的缺省租户 |
+| `ROOTSTOCK_URL` | var | Rootstock 网关 |
+| `ISSUER_BASE` | var | 断言 issuer 的前缀 |
+| `ROOTSTOCK_OPERATOR_KEY` | secret | 登记 Rootstock 租户用 |
+| `OPERATOR_KEY` | secret | BizSnap 运营接口 |
+| `KEY_ENCRYPTION_KEY` | secret | 封存各租户签名私钥（AES-GCM） |
