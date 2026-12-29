@@ -55,8 +55,13 @@ describe("platform app", () => {
 
   it("is deployed again on request, without a new deployment when nothing changed", async () => {
     const before = h.rootstock.apps.get("bizsnap.platform")!.deployments.length;
+    const described = () => h.rootstock.calls.filter((x) => x.method === "PUT" && (x.path === "/v1/host-api" || x.path === "/v1/host-scopes")).length;
+    const puts = described();
     const r = await h.request("/api/operator/tenants/acme/platform", { method: "POST", headers: { authorization: "Bearer operator-key" }, origin: null });
     expect(r.status).toBe(200);
+    // The host's scopes and API description are declared already: not again.
+    expect(described()).toBe(puts);
+    expect(h.rootstock.calls.some((x) => x.method === "GET" && x.path === "/v1/host-api")).toBe(true);
     expect(r.json).toMatchObject({ digest: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(h.rootstock.apps.get("bizsnap.platform")!.deployments.length).toBe(before);
   });

@@ -27,7 +27,11 @@ describe("operator", () => {
     expect(reg.hostUrl).toBe("http://localhost:8790/host/v1");
     expect(reg.policy.accessTokenTtlSeconds).toBe(120);
     expect(Object.keys(h.rootstock.last("/v1/host-scopes")!.body as object)).toEqual(["users.read", "org.read", "push"]);
+    const api = h.rootstock.last("/v1/host-api")!;
+    expect(api.method).toBe("PUT");
+    expect(Object.keys((api.body as { document: { paths: object } }).document.paths)).toEqual(["/users", "/users/{id}", "/org-units", "/push"]);
   });
+
 
   it("makes the first administrator change the operator's password, unless told otherwise", async () => {
     const r = await h.request("/api/operator/tenants", { body: { id: "beta", name: "Beta", admin: { login: "root", name: "Root", password: PASSWORD } }, headers: { authorization: "Bearer operator-key" }, origin: null });
@@ -59,6 +63,8 @@ describe("operator", () => {
 
   it("keeps an adopted Rootstock tenant when creating fails", async () => {
     h.rootstock.tenants.set("beta", { tenantId: "beta", issuer: "https://preview.example/t/beta" });
+    // (The stub keeps one tenant's host scopes for all: without its GET refused too, they would look declared already.)
+    h.rootstock.refused.add("GET /v1/host-scopes");
     h.rootstock.refused.add("PUT /v1/host-scopes");
     const r = await h.request("/api/operator/tenants", { body: { id: "beta", name: "Beta", admin: { login: "root", name: "Root", password: PASSWORD }, adopt: true }, headers: { authorization: "Bearer operator-key" }, origin: null });
     expect(r.status).toBeGreaterThanOrEqual(500);

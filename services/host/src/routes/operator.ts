@@ -8,7 +8,7 @@ import { jsonBody } from "../middleware.js";
 import { DEFAULT_SETTINGS, getTenantRow, iso, tenantInfo, type TenantRow } from "../model.js";
 import { installPlatform, platformStatus, type PlatformPackage } from "../platform.js";
 import { ADMIN_PERMISSION } from "../rbac.js";
-import { adminClient, call, dropClients, HOST_SCOPES, issuerOf, operatorClient } from "../rootstock.js";
+import { call, describeHost, dropClients, issuerOf, operatorClient } from "../rootstock.js";
 import { publicOrigin } from "../tenant.js";
 import { LOGIN, MIN_PASSWORD, object, optStr, RESERVED_TENANT_IDS, str, TENANT_ID } from "../validate.js";
 
@@ -93,7 +93,7 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
       }),
     );
     try {
-      await call((await adminClient(c.env, row)).putHostScopes(HOST_SCOPES));
+      await call(describeHost(c.env, row));
       const userId = newId();
       await c.env.DB.batch([
         stmt(c.env.DB, "INSERT INTO tenants (id, name, settings, signing_key, created_at) VALUES (?, ?, ?, ?, ?)", id, name, row.settings, sealed, now),
@@ -122,6 +122,8 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     const t = await getTenantRow(c.env.DB, c.req.param("id"));
     if (!t) throw notFound("no such tenant");
     if (!platformPackage) throw new HttpError(501, "E_UNSUPPORTED", "this build has no platform package");
+    // After an upgrade of the host, the tenant also gets its scopes and API description as this build declares them.
+    await call(describeHost(c.env, t));
     // The build that answered: right after a deployment a request can still reach the previous version.
     return c.json({ ...(await installPlatform(c.env, t, await platformPackage())), ...(c.env.BUILD_ID ? { build: c.env.BUILD_ID } : {}) });
   })

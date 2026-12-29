@@ -69,6 +69,8 @@ export function createRootstockStub() {
   const tenants = new Map<string, Record<string, unknown>>();
   /** Calls answered with a 500, by "<method> <path>". */
   const refused = new Set<string>();
+  /** What the host declared: PUT /v1/host-scopes and /v1/host-api. */
+  const hostSide = new Map<string, unknown>();
   /** Calls answered with a 500 once, then as usual. */
   const refusedOnce = new Set<string>();
   const lacks = (id: string) => {
@@ -249,6 +251,11 @@ export function createRootstockStub() {
         return Response.json(back);
       }
       if (req.method === "DELETE") return new Response(null, { status: 204 });
+      if (p === "/v1/host-scopes" || p === "/v1/host-api") {
+        if (req.method === "PUT") hostSide.set(p, body);
+        if (!hostSide.has(p)) return error(404, "E_NOT_FOUND");
+        return Response.json(hostSide.get(p));
+      }
       if (/^\/v1\/users\/[^/]+\/revoke$/.test(p)) return Response.json({ userId: p.split("/")[3], before: Date.now() });
       if (/^\/v1\/users\/[^/]+\/purge$/.test(p)) return Response.json({ userId: p.split("/")[3], apps: [] });
       if (p === "/v1/audit") return Response.json({ items: audit });

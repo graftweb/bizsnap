@@ -476,7 +476,7 @@ interface TenantSettings { defaultLocale: string; defaultTimeZone: string; token
 
 ## 8. 给 App 的 Host 接口（`hostUrl` = `<Shell 地址>/host/v1`）
 
-App 后端用 `env.RS.host().fetch(path)` 调用，推荐通过 `@bizsnap/server-sdk`。Host 声明的 scope（`PUT /v1/host-scopes`）如下：
+App 后端用 `env.RS.host().fetch(path)` 调用，推荐通过 `@bizsnap/server-sdk`。Host 还把这些接口写成 OpenAPI 文档登记到 Rootstock（`PUT /v1/host-api`，`src/host-api-doc.ts`）：App 作者用 `rootstock types --host-api <网关>` 得到带类型的 `env.RS.host()`，`describeForAI` 也会把它写进给 AI 的说明。Host 声明的 scope（`PUT /v1/host-scopes`）如下：
 
 | scope | principals | 说明 | 是否在 BASE（所有用户都有） |
 |---|---|---|---|
@@ -507,7 +507,7 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
 | `POST /api/operator/tenants` | `{ id, name, admin: { login, name, email?, password, mustChangePassword? }, adopt? }`（`mustChangePassword` 缺省 true：与管理员给新用户设的初始密码一样，首次登录后必须改密码；自动化测试可显式设为 false。Rootstock 里已有同名租户时（例如同一网关上另一个 Host 登记的），返回 `409 E_CONFLICT`，`detail.rootstock` 是它的 `{ issuer, hostUrl? }`，不做任何改动；只有显式带 `adopt: true` 才接管它，连同其中已有的 App 和数据，审计记下原来的 issuer，创建失败时也不删除它） | 201 `TenantInfo & { platform?: { installed: boolean; version?: string; deployment?: string; error?: string } }`：在 D1 中创建租户和第一个管理员，生成签名密钥，在 Rootstock 登记租户（issuer `<ISSUER_BASE>/t/<id>`，hostUrl，策略），声明 host scopes，最后部署平台 App（失败时租户照常可用，可以重试下一项） |
-| `POST /api/operator/tenants/{id}/platform` | — | 200 `{ version, deployment }`：（重新）部署这个构建自带的平台 App；包没有变化时不产生新部署。升级 Host 后对每个租户调用一次 |
+| `POST /api/operator/tenants/{id}/platform` | — | 200 `{ version, digest, deployment, build? }`：（重新）部署这个构建自带的平台 App；包没有变化时不产生新部署。同时按这个构建声明 host scopes 和 Host 接口描述（与 Rootstock 中已有的相同时不写）。升级 Host 后对每个租户调用一次 |
 | `GET /api/operator/tenants/{id}/platform` | — | 200 `{ bundled: { version, digest }, active: { deployment, version, digest } \| null, upToDate: boolean }`：租户当前运行的平台 App 是否就是这个构建自带的 |
 | `GET /api/operator/tenants` | — | `Page<TenantInfo & { createdAt: Timestamp }>` |
 | `DELETE /api/operator/tenants/{id}` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）、D1 中的租户数据（含包、安装记录、任务、组织单元）和 R2 中 `t/{id}/` 下的文件 |
