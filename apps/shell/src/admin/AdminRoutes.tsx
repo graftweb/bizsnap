@@ -7,13 +7,13 @@ import { useAdminT, type AdminKey } from "./i18n";
 
 const SECTIONS: { path: string; label: AdminKey; page: React.LazyExoticComponent<() => React.ReactElement> }[] = [
   { path: "users", label: "section.users", page: lazy(() => import("./pages/Users").then((m) => ({ default: m.UsersPage }))) },
-  { path: "roles", label: "section.roles", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
-  { path: "org", label: "section.org", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
+  { path: "roles", label: "section.roles", page: lazy(() => import("./pages/Roles").then((m) => ({ default: m.RolesPage }))) },
+  { path: "org", label: "section.org", page: lazy(() => import("./pages/Org").then((m) => ({ default: m.OrgPage }))) },
   { path: "packages", label: "section.packages", page: lazy(() => import("./pages/packages").then((m) => ({ default: m.PackagesPage }))) },
-  { path: "audit", label: "section.audit", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
-  { path: "defaults", label: "section.defaults", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
-  { path: "tenant", label: "section.tenant", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
-  { path: "diagnostics", label: "section.diagnostics", page: lazy(() => import("./pages/Soon").then((m) => ({ default: m.SoonPage }))) },
+  { path: "audit", label: "section.audit", page: lazy(() => import("./pages/Audit").then((m) => ({ default: m.AuditPage }))) },
+  { path: "defaults", label: "section.defaults", page: lazy(() => import("./pages/Defaults").then((m) => ({ default: m.DefaultsPage }))) },
+  { path: "tenant", label: "section.tenant", page: lazy(() => import("./pages/Tenant").then((m) => ({ default: m.TenantPage }))) },
+  { path: "diagnostics", label: "section.diagnostics", page: lazy(() => import("./pages/Diagnostics").then((m) => ({ default: m.DiagnosticsPage }))) },
 ];
 
 function Loading() {

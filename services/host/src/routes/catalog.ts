@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { BizSnapManifest } from "@bizsnap/manifest";
-import { usesApp, catalogFor } from "../catalog.js";
+import { catalogFor, graftFile, usesApp } from "../catalog.js";
 import type { AppEnv } from "../context.js";
 import { first, json } from "../db.js";
 import { notFound } from "../errors.js";
@@ -13,10 +13,9 @@ export const catalogRoutes = new Hono<AppEnv>()
   .get("/apps/:app/:file", async (c) => {
     const t = c.get("tenant");
     const appId = c.req.param("app");
-    const version = c.req.param("file").replace(/\.graft$/, "");
-    const row = await first<{ r2_key: string; version: string }>(c.env.DB, "SELECT r2_key, version FROM catalog_apps WHERE tenant_id = ? AND app_id = ?", t.id, appId);
+    const row = await first<{ r2_key: string; version: string; content_hash: string }>(c.env.DB, "SELECT r2_key, version, content_hash FROM catalog_apps WHERE tenant_id = ? AND app_id = ?", t.id, appId);
     const app = await first<{ has_back_end: number }>(c.env.DB, "SELECT has_back_end FROM apps WHERE tenant_id = ? AND app_id = ?", t.id, appId);
-    if (!row || row.version !== version || !usesApp(c.get("permissions"), appId, app?.has_back_end === 1)) throw notFound("no such app");
+    if (!row || c.req.param("file") !== graftFile(row.version, row.content_hash) || !usesApp(c.get("permissions"), appId, app?.has_back_end === 1)) throw notFound("no such app");
     const o = await c.env.PACKAGES.get(row.r2_key);
     if (!o) throw notFound("no such app");
     return new Response(o.body, { headers: { "content-type": "application/vnd.graft.package+zip", "cache-control": "private, max-age=31536000, immutable" } });

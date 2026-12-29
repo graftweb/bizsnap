@@ -168,14 +168,14 @@ interface CatalogApp {
   appId: string;
   version: string;                            // graft.json 的 version
   contentHash: string;                        // .graft 的 contentHash，CatalogSync 安装后要核对
-  url: string;                                // .graft 的地址，交给 host.apps.install({ url })
+  url: string;                                // .graft 的地址，交给 host.apps.install({ url })；文件名含版本和内容哈希
   hasBackend: boolean;
 }
 ```
 
-### `GET /api/catalog/apps/{appId}/{version}.graft`
+### `GET /api/catalog/apps/{appId}/{version}-{contentHash 前 16 位}.graft`
 
-返回 `.graft` 文件本身，`Content-Type: application/vnd.graft.package+zip`，`Cache-Control: private, max-age=31536000, immutable`。只有当前用户能用该 App 时才可下载。
+返回 `.graft` 文件本身，`Content-Type: application/vnd.graft.package+zip`，`Cache-Control: private, max-age=31536000, immutable`。只有当前用户能用该 App 时才可下载。地址以目录中的 `url` 为准：文件名带内容哈希，同一版本号重新上传了不同内容时地址也会变，浏览器不会用到旧的缓存。
 
 ### `GET /api/catalog/packages/{id}/{version}/files/{path}`
 
