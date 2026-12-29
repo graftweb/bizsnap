@@ -102,6 +102,9 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = { theme: "system", pinned: [] };
 
+/** How preferences are stored: one value per key. */
+export type PrefKey = "theme" | "locale" | "sidebar" | "dashboard";
+
 /** An audit entry an app reported through bizsnap.audit.log, with what the Shell knows of its source. */
 export interface ShellAuditEntry {
   action: string;
@@ -128,6 +131,16 @@ export type ShellEvent =
   | { type: "session.ended"; data: { reason: "logout" | "password" | "disabled" | string } }
   | { type: "resync"; data: Record<string, never> };
 
+/** A notification kept in the user's inbox (the platform app keeps them for 90 days). */
+export type InboxItem = NotificationInfo & { level: string; read: boolean };
+
+/** A page of the inbox, newest first; unread counts the whole inbox. */
+export interface InboxPage {
+  items: InboxItem[];
+  unread: number;
+  cursor?: string;
+}
+
 /** The host backend, as the Shell uses it. */
 export interface ShellApi {
   session(): Promise<Session | null>;
@@ -137,6 +150,8 @@ export interface ShellApi {
   catalog(): Promise<Catalog>;
   prefs(): Promise<Prefs>;
   savePrefs(prefs: Prefs): Promise<Prefs>;
+  /** Drops the user's own value of these keys: they follow the defaults of their roles again. */
+  resetPrefs(keys: PrefKey[]): Promise<void>;
   appPermissions(appId: string): Promise<AppPermissions>;
   checkPermissions(appId: string, permissions: string[]): Promise<Record<string, boolean>>;
   grant(req: GrantRequest): Promise<PermissionResult>;
@@ -144,6 +159,9 @@ export interface ShellApi {
   myPermissions(): Promise<AppPermissions[]>;
   /** Business audit entries apps reported from their front ends; resolves to those to send again. */
   audit(entries: ShellAuditEntry[]): Promise<ShellAuditEntry[] | void>;
+  inbox(opts?: { unread?: boolean; limit?: number; cursor?: string }): Promise<InboxPage>;
+  markRead(ids: string[] | "all"): Promise<void>;
+  deleteNotification(id: string): Promise<void>;
   /** Subscribes to the pushed events; returns the unsubscribe function. */
   events(on: (e: ShellEvent) => void): () => void;
   /** azp from Graft's ctx.caller only; omitted when the Shell calls a backend itself. */

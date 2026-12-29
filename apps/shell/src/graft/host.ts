@@ -12,6 +12,11 @@ export interface ShellHostOptions {
 /** How long the Shell lets a call wait, at most: a permission dialog waits for the user. */
 export const MAX_CALL_MS = 10 * 60_000;
 
+/** How many app documents may run at once before the least recently used hibernate: fewer on small screens. */
+export function maxLiveInstances(): number {
+  return typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches ? 3 : 8;
+}
+
 /** The Graft host of the Shell: the runtime origin, the Shell's access rules and the context apps see. */
 export function createShellHost(o: ShellHostOptions): Promise<GraftHost> {
   const policy = shellPolicy(o.index);
@@ -27,6 +32,7 @@ export function createShellHost(o: ShellHostOptions): Promise<GraftHost> {
       canCall: policy.canCall,
       canSubscribe: policy.canSubscribe,
       maxTimeoutMs: MAX_CALL_MS,
+      maxLiveInstances: maxLiveInstances(),
     },
     debug: import.meta.env.DEV,
   });

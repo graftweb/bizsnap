@@ -43,10 +43,18 @@ test("a pushed notification shows as a toast and in the notification menu, and l
   await expect(page.getByText("Item 2 changed").first()).toBeVisible();
   await expect(page.getByTestId("unread")).toHaveText("1");
   await page.getByTestId("notifications").click();
-  await expect(page.getByTestId("unread")).toBeHidden();
   await page.getByTestId("notification").click();
   await expect(page).toHaveURL(/\/demo\/items\/2$/);
   await expect(mainApp(page).getByTestId("title")).toHaveText("Item 2");
+  await expect(page.getByTestId("unread")).toBeHidden();
+
+  // The inbox keeps it, read, until the user deletes it.
+  await page.reload();
+  await page.getByTestId("notifications").click();
+  await expect(page.getByTestId("notification")).toHaveAttribute("data-read", "true");
+  await page.getByTestId("notification").hover();
+  await page.getByTestId("notification-delete").click();
+  await expect(page.getByTestId("notification")).toHaveCount(0);
 });
 
 test("a user who must change their password does that first, then signs in again", async ({ page }) => {

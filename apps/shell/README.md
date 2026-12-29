@@ -27,7 +27,23 @@ In the browser console, `__bizsnapMock.push({ type, data })` simulates an event 
 - Preferences (theme, language, sidebar, dashboard) and the audit entries apps report are kept in the platform app
   `bizsnap.platform` (`src/api/platform.ts`); while it cannot be reached, preferences stay in the browser.
 - `GET /api/events` (`src/api/events.ts`): catalog changes resync the apps, permission changes drop tokens and reach the
-  app as `bizsnap.perm.changed`, notifications show in the top bar and reach their app as `bizsnap.notify.received`.
+  app as `bizsnap.perm.changed`, notifications show as a toast and reach their app as `bizsnap.notify.received`.
+- The bell is the user's inbox in the platform app (`GET /inbox`, `POST /inbox/read`, `DELETE /inbox/{id}`): the first
+  page is read at start and after a resync, pushed notifications are added on top; opening one marks it read.
+
+## Dashboard and sidebar
+
+- The dashboard (`src/dashboard`) is a grid of 12 columns with rows of 80 px (one column below 768 px). Each placed widget
+  is its app mounted on the widget's route with isolated history, `params` `{ widget, placement, config, size }`
+  (`WidgetParams` of `@bizsnap/sdk`), started when it comes near the viewport and hibernated 30 s after it left.
+  Through `bizsnap.widget` it may set its frame's title and badge and open its settings.
+- In edit mode widgets are added from the library, moved and resized by their handles (pointer, or arrow keys on a
+  focused handle; up and down buttons on phones), and removed; *Done* saves the layout in the `dashboard` preference,
+  *Reset to default* drops it, so that the defaults published for the user's roles apply again.
+- A widget whose `bizsnap.json` entry has `config.schema` gets a settings form generated from that JSON Schema (the
+  top-level properties of type string, number, integer, boolean or enum); the values are saved with the placement.
+- Pinned shortcuts in the sidebar can be dragged to another place, moved with Alt+Shift+Up/Down, and unpinned.
+- At most 8 app documents run at once (3 on phones); the least recently used ones hibernate.
 
 | Variable | Effect |
 |---|---|
@@ -54,4 +70,5 @@ The end-to-end tests start the dev server themselves. Install the browser once w
 | `src/graft` | the Graft host: creation, the call policy, catalog sync, the Shell contracts, the permission broker |
 | `src/shell` | boot, the session gate, the Shell context, host dialogs |
 | `src/layout` | top bar, sidebar, bottom navigation |
-| `src/pages` | the bound app, dashboard, Apps, settings, administration, login |
+| `src/dashboard` | the dashboard: grid layout, widget frames, the widget library, settings forms from schemas |
+| `src/pages` | the bound app, Apps, settings, administration, login |

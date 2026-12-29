@@ -5,7 +5,7 @@
 import type { PermissionResult, UserInfo } from "@bizsnap/sdk";
 import { covers } from "@bizsnap/sdk";
 import { ApiError } from "./http";
-import type { AppPermissions, Catalog, CatalogPackage, Localized, Prefs, Session, ShellApi, ShellEvent } from "./types";
+import type { AppPermissions, Catalog, CatalogPackage, InboxItem, Localized, Prefs, Session, ShellApi, ShellEvent } from "./types";
 import { DEFAULT_PREFS } from "./types";
 
 interface MockAccount {
@@ -44,11 +44,22 @@ interface Choices {
 }
 
 const SESSION_KEY = "bizsnap.mock.session";
+const DEFAULT_DASHBOARD = [{ placement: "default-summary", package: "example.demo", widget: "summary", x: 0, y: 0, w: 4, h: 3 }];
 const PASSWORD_KEY = "bizsnap.mock.password.";
 
-/** Pushed events of the simulated backend; the end-to-end tests push their own through window.__bizsnapMock. */
+/**
+ * Pushed events of the simulated backend; the end-to-end tests push their own through window.__bizsnapMock. The
+ * notifications among them go to the inbox, which lives as long as the browser tab.
+ */
 const listeners = new Set<(e: ShellEvent) => void>();
+const INBOX_KEY = "bizsnap.mock.inbox";
+const inbox: InboxItem[] = JSON.parse(sessionStorage.getItem(INBOX_KEY) ?? "[]") as InboxItem[];
+const saveInbox = () => sessionStorage.setItem(INBOX_KEY, JSON.stringify(inbox));
 function push(e: ShellEvent): void {
+  if (e.type === "notification" && !inbox.some((n) => n.id === e.data.id)) {
+    inbox.unshift({ ...e.data, level: "info", read: false });
+    saveInbox();
+  }
   for (const l of listeners) l(e);
 }
 if (import.meta.env.DEV) (globalThis as { __bizsnapMock?: unknown }).__bizsnapMock = { push };
@@ -117,6 +128,23 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
       if (next.length < 10) throw new ApiError(400, "E_INVALID", "the new password needs at least 10 characters");
       sessionStorage.setItem(PASSWORD_KEY + acc.user.id, "1");
     },
+    async inbox(opts = {}) {
+      current();
+      const from = opts.cursor ? Number(opts.cursor) : 0;
+      const limit = opts.limit ?? 20;
+      const all = opts.unread ? inbox.filter((n) => !n.read) : inbox;
+      const items = all.slice(from, from + limit).map((n) => ({ ...n }));
+      return { items, unread: inbox.filter((n) => !n.read).length, ...(from + limit < all.length ? { cursor: String(from + limit) } : {}) };
+    },
+    async markRead(ids) {
+      for (const n of inbox) if (ids === "all" || ids.includes(n.id)) n.read = true;
+      saveInbox();
+    },
+    async deleteNotification(id) {
+      const i = inbox.findIndex((n) => n.id === id);
+      if (i >= 0) inbox.splice(i, 1);
+      saveInbox();
+    },
     events(on) {
       listeners.add(on);
       return () => listeners.delete(on);
@@ -128,7 +156,18 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
       return r;
     },
     async prefs() {
-      return { ...DEFAULT_PREFS, ...store.get<Partial<Prefs>>("bizsnap.mock.prefs." + current().user.id, {}) };
+      // Until the user arranges their own, the dashboard the "administrator" set up for everyone.
+      return { ...DEFAULT_PREFS, dashboard: DEFAULT_DASHBOARD, ...store.get<Partial<Prefs>>("bizsnap.mock.prefs." + current().user.id, {}) };
+    },
+    async resetPrefs(keys) {
+      const key = "bizsnap.mock.prefs." + current().user.id;
+      const p = store.get<Partial<Prefs>>(key, {});
+      if (keys.includes("dashboard")) delete p.dashboard;
+      if (keys.includes("sidebar")) {
+        delete p.pinned;
+        delete p.sidebarCollapsed;
+      }
+      store.set(key, p);
     },
     async savePrefs(prefs) {
       store.set("bizsnap.mock.prefs." + current().user.id, prefs);

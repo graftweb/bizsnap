@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "title": "Label",
+      "default": "Items",
+      "maxLength": 20
+    },
+    "count": {
+      "type": "integer",
+      "title": "Count",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 99
+    },
+    "badge": {
+      "type": "boolean",
+      "title": "Show the count as a badge",
+      "default": false
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@bizsnap/ui/components";
 import { Tip } from "../components/tip";
-import { BellIcon, LogOutIcon, MenuIcon, MonitorIcon, MoonIcon, SearchIcon, SettingsIcon, SunIcon } from "lucide-react";
+import { BellIcon, XIcon, LogOutIcon, MenuIcon, MonitorIcon, MoonIcon, SearchIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import type { ThemePreference } from "../api/types";
 import { useShell } from "../shell/context";
@@ -73,11 +73,12 @@ export function TopBar() {
 }
 
 function NotificationsMenu() {
-  const { t, notifications, appName } = useShell();
+  const { t, notifications, appName, locale } = useShell();
   const navigate = useNavigate();
-  const { items, unread } = useNotifications(notifications);
+  const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
+  const { items, unread, more, offline } = useNotifications(notifications);
   return (
-    <DropdownMenu onOpenChange={(open) => open && notifications.markRead()}>
+    <DropdownMenu>
       <Tip label={t("top.notifications")} side="bottom">
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="relative" aria-label={t("top.notifications")} data-testid="notifications">
@@ -93,24 +94,64 @@ function NotificationsMenu() {
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuLabel className="flex items-center justify-between text-foreground">
           {t("top.notifications")}
-          {items.length > 0 && (
-            <button type="button" className="text-xs font-normal text-muted-foreground hover:text-foreground" onClick={() => notifications.clear()}>
-              {t("notify.clear")}
+          {unread > 0 && (
+            <button type="button" className="text-xs font-normal text-muted-foreground hover:text-foreground" onClick={() => notifications.markAllRead()} data-testid="notifications-read-all">
+              {t("notify.readAll")}
             </button>
           )}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {offline && <p className="px-2 py-1.5 text-xs text-muted-foreground">{t("notify.offline")}</p>}
         {items.length === 0 ? (
           <div className="px-2 py-6 text-center text-sm text-muted-foreground">{t("notify.empty")}</div>
         ) : (
           <div className="max-h-96 overflow-y-auto">
             {items.map((n) => (
-              <DropdownMenuItem key={n.id} className="flex-col items-start gap-0.5" onSelect={() => n.path && navigate(n.path)} data-testid="notification">
-                <span className="w-full truncate font-medium">{n.title}</span>
-                {n.body && <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>}
-                <span className="text-[11px] text-muted-foreground">{appName(n.appId)}</span>
+              <DropdownMenuItem
+                key={n.id}
+                className="group relative items-start gap-2 pr-8"
+                onSelect={() => {
+                  notifications.markRead(n.id);
+                  if (n.path) navigate(n.path);
+                }}
+                data-testid="notification"
+                data-read={n.read || undefined}
+              >
+                <span className={"mt-1.5 size-2 shrink-0 rounded-full " + (n.read ? "bg-transparent" : n.level === "error" || n.level === "warning" ? "bg-destructive" : "bg-primary")} aria-hidden />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className={"w-full truncate " + (n.read ? "" : "font-medium")}>{n.title}</span>
+                  {n.body && <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>}
+                  <span className="text-[11px] text-muted-foreground">
+                    {appName(n.appId)} · <time dateTime={n.createdAt}>{when(n.createdAt)}</time>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="absolute top-1.5 right-1.5 hidden size-6 items-center justify-center rounded text-muted-foreground group-hover:flex group-focus:flex hover:bg-background hover:text-foreground"
+                  aria-label={t("notify.delete")}
+                  data-testid="notification-delete"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    notifications.remove(n.id);
+                  }}
+                >
+                  <XIcon className="size-3.5" />
+                </button>
               </DropdownMenuItem>
             ))}
+            {more && (
+              <DropdownMenuItem
+                className="justify-center text-xs text-muted-foreground"
+                onSelect={(e) => {
+                  e.preventDefault();
+                  void notifications.loadMore();
+                }}
+              >
+                {t("notify.more")}
+              </DropdownMenuItem>
+            )}
           </div>
         )}
       </DropdownMenuContent>

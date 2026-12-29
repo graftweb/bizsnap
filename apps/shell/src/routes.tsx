@@ -3,7 +3,7 @@ import { AppLayout } from "./layout/AppLayout";
 import { AdminPage } from "./pages/Admin";
 import { AppsPage } from "./pages/Apps";
 import { BoundApp } from "./pages/BoundApp";
-import { DashboardPage } from "./pages/Dashboard";
+import { DashboardPage } from "./dashboard/Dashboard";
 import { RouteError } from "./pages/NotFound";
 import { SettingsPage } from "./pages/Settings";
 

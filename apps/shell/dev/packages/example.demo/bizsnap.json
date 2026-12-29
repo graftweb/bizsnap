@@ -11,6 +11,7 @@
       "id": "summary",
       "app": "example.demo.web",
       "route": "/widgets/summary",
+      "config": { "schema": "widgets/summary.schema.json" },
       "title": { "zh-CN": "示例概览", "en": "Demo summary" },
       "size": { "default": [4, 3], "min": [3, 2], "max": [12, 6] }
     }
