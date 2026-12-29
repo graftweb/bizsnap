@@ -1,16 +1,15 @@
-// The app's backend: items and their stock, corrections, restock requests. Users of other departments do not see
-// a department's items (claims.deptIds).
+// The app's backend: items and their stock, corrections, restock requests. Users of other organization units do
+// not see a unit's items (claims.orgUnits).
 import { RootstockError, defineWorker, router, type RouteContext, type WorkerEnv } from "@graftweb/rootstock";
 import type { Env } from "../rootstock-env";
-import { claimsOf } from "./claims";
-import { answerPermissions, audit, notify } from "./platform";
+import { BizSnapError, PermissionRequiredError, claimsOf, platform } from "@bizsnap/server-sdk";
 
 interface Item {
   sku: string;
   name: string;
   on_hand: number;
   min_level: number;
-  dept_id: string | null;
+  org_unit: string | null;
   owner_id: string | null;
 }
 
@@ -19,11 +18,11 @@ const invalid = (message: string) => new RootstockError("E_REQUEST_INVALID", mes
 const refused = (code: string, message: string, detail?: Record<string, unknown>) => Response.json({ error: { code, message, ...(detail ? { detail } : {}) } }, { status: 409 });
 const isCheckFailure = (e: unknown) => /CHECK constraint failed/i.test(String((e as Error)?.message ?? e));
 
-/** The items the caller may see: their departments' and the shared ones. An app's own identity sees all. */
+/** The items the caller may see: their organization units' and the shared ones. An app's own identity sees all. */
 function visible(ctx: RouteContext): { where: string; args: string[] } {
   if (ctx.principal.userId === undefined) return { where: "1", args: [] };
-  const depts = claimsOf(ctx.principal).deptIds;
-  return { where: "(dept_id IS NULL" + (depts.length ? " OR dept_id IN (" + depts.map(() => "?").join(",") + ")" : "") + ")", args: depts };
+  const units = claimsOf(ctx)?.orgUnits ?? [];
+  return { where: "(org_unit IS NULL" + (units.length ? " OR org_unit IN (" + units.map(() => "?").join(",") + ")" : "") + ")", args: units };
 }
 
 async function findItem(env: WorkerEnv<Env>, ctx: RouteContext, sku: string): Promise<Item> {
@@ -42,7 +41,7 @@ function warnLowStock(env: WorkerEnv<Env>, ctx: RouteContext, skus: string[]): v
         .all<Item>();
       for (const i of low.results) {
         // path: the item's page in the Shell (bizsnap.json binds the app to /inventory).
-        await notify(env, { to: [i.owner_id!], title: "Low stock: " + i.name, body: i.on_hand + " left of " + i.sku, path: "/inventory/" + encodeURIComponent(i.sku), level: "warning", dedupKey: "low-stock:" + i.sku + ":" + i.on_hand });
+        await platform(env).notify({ to: [i.owner_id!], title: "Low stock: " + i.name, body: i.on_hand + " left of " + i.sku, path: "/inventory/" + encodeURIComponent(i.sku), level: "warning", dedupKey: "low-stock:" + i.sku + ":" + i.on_hand });
       }
     })().catch((e) => console.error("low-stock notification failed", e)),
   );
@@ -79,7 +78,7 @@ const api = router<Env>()
       if (isCheckFailure(e)) return refused("STOCK_SHORT", "not enough stock of " + item.sku, { sku: item.sku });
       throw e;
     }
-    ctx.waitUntil(audit(env, { action: "stock.adjust", target: { type: "item", id: item.sku, label: item.name }, data: { delta, reason } }).catch((e) => console.error("audit failed", e)));
+    ctx.waitUntil(platform(env).audit({ action: "stock.adjust", target: { type: "item", id: item.sku, label: item.name }, data: { delta, reason } }).catch((e) => console.error("audit failed", e)));
     warnLowStock(env, ctx, [item.sku]);
     const after = await findItem(env, ctx, item.sku);
     return Response.json({ item: after });
@@ -89,12 +88,30 @@ const api = router<Env>()
   .post("/items/:sku/restock-request", { scope: "stock.read", user: true }, async (_request, env, ctx) => {
     const item = await findItem(env, ctx, ctx.params.sku!);
     if (!item.owner_id) return refused("NO_OWNER", item.sku + " has no owner to ask");
-    await notify(env, { to: [item.owner_id], title: "Please restock " + item.name, body: item.on_hand + " of " + item.sku + " left", path: "/inventory/" + encodeURIComponent(item.sku) });
+    await platform(env).notify({ to: [item.owner_id], title: "Please restock " + item.name, body: item.on_hand + " of " + item.sku + " left", path: "/inventory/" + encodeURIComponent(item.sku) });
     return new Response(null, { status: 204 });
   });
 
+/**
+ * A permission the user has not allowed yet goes back as the platform asked for it (403
+ * BIZSNAP_PERMISSION_REQUIRED): the Shell asks the user and retries. Any other refusal of the platform (such as
+ * E_SCOPE_NOT_GRANTED: not in the administrator's grant, which no dialog can give) is logged.
+ */
+async function fetch(request: Request, env: WorkerEnv<Env>, ctx: Parameters<typeof api.fetch>[2]): Promise<Response> {
+  try {
+    return await api.fetch(request, env, ctx);
+  } catch (e) {
+    if (e instanceof PermissionRequiredError) return e.toResponse();
+    if (e instanceof BizSnapError) {
+      console.error("the platform app refused:", e.code, e.message);
+      return Response.json({ error: { code: "PLATFORM_FAILED", message: e.message } }, { status: 502 });
+    }
+    throw e;
+  }
+}
+
 export default defineWorker<Env>({
-  fetch: answerPermissions(api.fetch),
+  fetch,
   // The smoke check of a new deployment, before it takes traffic: throwing keeps the active one.
   async health(_event, env) {
     await env.DB.prepare("SELECT count(*) FROM items").first();

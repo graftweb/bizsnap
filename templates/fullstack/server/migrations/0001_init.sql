@@ -4,8 +4,8 @@ CREATE TABLE items (
   name TEXT NOT NULL,
   on_hand INTEGER NOT NULL DEFAULT 0 CHECK (on_hand >= 0),
   min_level INTEGER NOT NULL DEFAULT 0,
-  -- The department that keeps the item; NULL: every department sees it.
-  dept_id TEXT,
+  -- The organization unit that keeps the item (the Host's claims.orgUnits); NULL: every unit sees it.
+  org_unit TEXT,
   -- Who is told when the stock falls below min_level.
   owner_id TEXT
 );

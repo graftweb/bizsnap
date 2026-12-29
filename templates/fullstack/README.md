@@ -21,7 +21,7 @@ npx bizsnap pack # check and write example.inventory-0.1.0.bizsnap, for the admi
 | `src/api.ts` | the backend's routes for the pages, through the Shell (`backend(app)`): the app holds no credential |
 | `src/routes/` | `items.tsx` (list with search), `item.tsx` (detail, movements, a correction dialog, a restock request) |
 | `server/rootstock.json` | the backend's manifest: its SQL database, its scopes, the permissions it may use for users |
-| `server/src/` | `worker.ts` (routes), `claims.ts` (the Host's claims), `platform.ts` (notifications and audit) |
+| `server/src/worker.ts` | the routes; claims, notifications and audit through [`@bizsnap/server-sdk`](../../packages/server-sdk) |
 | `server/migrations/` | SQL migrations; `0002_sample.sql` only adds sample rows |
 | `server/test/` | unit tests (`@graftweb/rootstock/testing`), with a stand-in for the platform app |
 
