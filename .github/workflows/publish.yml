@@ -57,6 +57,8 @@ jobs:
           set -- --access public --tag "$TAG" --provenance
           [ "$PUBLISH" = true ] || set -- "$@" --dry-run
           # Dependency order (scripts/release/packages.mjs).
-          for f in $(node -e 'import("./scripts/release/packages.mjs").then(m => console.log(m.PACKAGES.map(p => m.tarball(p.name, process.env.VERSION)).join(" ")))'); do
-            npm publish "./release/$f" "$@"
+          # A rerun after a failure part-way skips the versions already on npm.
+          for name in $(node -e 'import("./scripts/release/packages.mjs").then(m => console.log(m.PACKAGES.map(p => p.name).join(" ")))'); do
+            if [ -n "$(npm view "$name@$VERSION" version 2>/dev/null)" ]; then echo "$name@$VERSION is on npm already"; continue; fi
+            npm publish "./release/$(node -e 'import("./scripts/release/packages.mjs").then(m => console.log(m.tarball(process.argv[1], process.env.VERSION)))' "$name")" "$@"
           done
