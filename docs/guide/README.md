@@ -20,21 +20,21 @@
 
 ## 0. 快速开始
 
-`@bizsnap/*` 包尚未发布到 npm，目前在 BizSnap 仓库内开发 App：放在 `examples/` 下（它是仓库的 npm workspace），依赖由仓库根目录的 `npm install` 链接。在其他目录 `bizsnap new` 会给出提示，那里的 `npm install` 找不到这些包。需要 npm 11 或更高版本（Node 24 自带；Node 22 下用 `npx -y npm@11 install`）。
+在任意目录用已发布的 CLI 创建 App。需要 npm 11 或更高版本（Node 24 自带；Node 22 下用 `npx -y npm@11 install`）。
 
 ```sh
-git clone https://github.com/graftweb/bizsnap && cd bizsnap
-npm install && npm run build                                # 首次：安装并构建各包（含 bizsnap CLI）
-npx bizsnap new fullstack examples/my-stock --id acme.stock # 模板：app-routed、app-single、backend、fullstack
-npm install                                                 # 回到根目录再装一次，链接新的 workspace
-cd examples/my-stock
+npx @bizsnap/cli new fullstack my-stock --id acme.stock # 模板：app-routed、app-single、backend、fullstack
+cd my-stock
+npm install
 npm run dev      # 在 Graft 模拟宿主中运行，打开输出中的 “Graft dev host” 地址
 npm test         # 有后端时：后端单元测试
 npm run build    # 类型检查，生成 apps/*.graft 与 backends/*.rootstock
 npx bizsnap pack # 校验并生成 acme.stock-0.1.0.bizsnap
 ```
 
-在完整环境中安装：仓库根目录运行 `npm run dev:full`，打开 http://localhost:5180 以 `admin` / `bizsnap-admin` 登录，在「管理 → 应用管理」上传 `.bizsnap`、安装，再打开应用。安装、权限审批等管理员操作见《[管理员指南](../admin-guide)》。
+要同时修改 `@bizsnap/*` 包和 App，就在 BizSnap 仓库的 `examples/` 下（它是仓库的 npm workspace）创建 App：先 `npm install && npm run build`，再 `npx bizsnap new fullstack examples/my-stock --id acme.stock`，然后在根目录再运行一次 `npm install` 来链接它。
+
+在完整环境中安装：克隆 BizSnap 仓库（`git clone https://github.com/graftweb/bizsnap`），在根目录运行 `npm install && npm run build` 和 `npm run dev:full`，打开 http://localhost:5180 以 `admin` / `bizsnap-admin` 登录，在「管理 → 应用管理」上传 `.bizsnap`、安装，再打开应用。安装、权限审批等管理员操作见《[管理员指南](../admin-guide)》。
 
 - 带后端的模板 `npm run dev` 时 `rootstock dev` 占用 8787 端口，与 `dev:full` 相同：二者不要同时运行，或用 `ROOTSTOCK_PORT=8797 npm run dev:full` 换端口（`HOST_PORT`、`SHELL_PORT` 同理）。
 - 模板的目录结构、`bizsnap new` 替换了哪些 id、所有 App 都要遵守的规则，见 [`templates/`](../../templates)。
@@ -43,7 +43,7 @@ npx bizsnap pack # 校验并生成 acme.stock-0.1.0.bizsnap
 
 - 一个 **BizSnap App 包**（`.bizsnap`）由 `bizsnap.json` 描述，包含一个或多个子 App：前端（`.graft`）与可选的后端（`.rootstock`）。子 App 的 id 以包 id 为前缀（包 `acme.crm` → App `acme.crm.web`）。
 - 清单格式见 [`@bizsnap/manifest`](../../packages/manifest) 的 JSON Schema；`npx bizsnap check` 校验，`npx bizsnap pack` 打包。
-- 起步用 [`templates/`](../../templates) 中的模板：`npx bizsnap new backend my-stock --id acme.stock`（或 `fullstack`）创建 App 并替换示例 id。
+- 起步用 [`templates/`](../../templates) 中的模板：`npx @bizsnap/cli new backend my-stock --id acme.stock`（或 `fullstack`）创建 App 并替换示例 id。
 
 ## 2. 身份与 claims
 

@@ -20,6 +20,7 @@
     "react-dom": "^19.2.7"
   },
   "devDependencies": {
+    "@bizsnap/cli": "0.0.0",
     "@bizsnap/dev": "0.0.0",
     "@graftweb/pack": "^0.5.1",
     "@graftweb/vite-plugin": "^0.5.1",
