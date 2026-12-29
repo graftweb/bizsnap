@@ -8,6 +8,8 @@
     "url": "git+https://github.com/graftweb/bizsnap.git",
     "directory": "packages/sdk"
   },
+  "homepage": "https://github.com/graftweb/bizsnap/tree/main/packages/sdk#readme",
+  "bugs": "https://github.com/graftweb/bizsnap/issues",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -26,5 +28,11 @@
   },
   "dependencies": {
     "@graftweb/protocol": "^0.5.1"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
