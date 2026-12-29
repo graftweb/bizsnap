@@ -39,7 +39,10 @@ describe("eventStream", () => {
     sources[0]!.open();
     sources[0]!.push("catalog.changed", '{"revision":7}');
     sources[0]!.push("notification", "not json");
-    expect(got).toEqual([{ type: "catalog.changed", data: { revision: 7 } }]);
+    expect(got).toEqual([
+      { type: "connection", data: { connected: true } },
+      { type: "catalog.changed", data: { revision: 7 } },
+    ]);
   });
 
   it("opens the stream again when the browser gave up, and asks for a resync", () => {
@@ -52,7 +55,12 @@ describe("eventStream", () => {
     vi.advanceTimersByTime(1000);
     expect(sources).toHaveLength(2);
     sources[1]!.open();
-    expect(got).toEqual([{ type: "resync", data: {} }]);
+    expect(got).toEqual([
+      { type: "connection", data: { connected: true } },
+      { type: "connection", data: { connected: false } },
+      { type: "connection", data: { connected: true } },
+      { type: "resync", data: {} },
+    ]);
     stop();
     expect(sources[1]!.closed).toBe(true);
   });

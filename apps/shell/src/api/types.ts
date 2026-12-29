@@ -125,14 +125,16 @@ export interface TokenResponse {
   gateway: string;
 }
 
-/** What the host backend pushes (GET /api/events), and "resync" after the stream was lost for a while. */
+/** What the host backend pushes (GET /api/events), "resync" after the stream was lost for a while, and its state. */
 export type ShellEvent =
   | { type: "catalog.changed"; data: { revision: number } }
   | { type: "permissions.changed"; data: { app: string; granted: string[]; revoked: string[] } }
   | { type: "notification"; data: NotificationInfo }
   | { type: "prefs.changed"; data: { keys: string[] } }
   | { type: "session.ended"; data: { reason: "logout" | "password" | "disabled" | string } }
-  | { type: "resync"; data: Record<string, never> };
+  | { type: "resync"; data: Record<string, never> }
+  /** Whether the stream is up (from the client, not the backend). */
+  | { type: "connection"; data: { connected: boolean } };
 
 /** A notification kept in the user's inbox (the platform app keeps them for 90 days). */
 export type InboxItem = NotificationInfo & { level: string; read: boolean };

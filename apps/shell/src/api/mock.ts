@@ -157,6 +157,7 @@ export function mockApi(catalogUrl = "/__dev/catalog.json"): ShellApi {
     },
     events(on) {
       listeners.add(on);
+      queueMicrotask(() => on({ type: "connection", data: { connected: true } }));
       return () => listeners.delete(on);
     },
     async catalog(): Promise<Catalog> {

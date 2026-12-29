@@ -60,8 +60,10 @@ export interface ShellContextValue {
   /** Saves the user's profile (PATCH /api/me) and updates the session with it. */
   updateUser(patch: { name?: string; locale?: string; timeZone?: string }): Promise<void>;
   logout(): Promise<void>;
-  /** Opens the mobile drawer, or the command palette later. */
-  ui: { drawerOpen: boolean; setDrawerOpen(open: boolean): void; title: string; setTitle(title: string): void };
+  /** offline: the browser is; unreachable: the backend's event stream has been down for a while. */
+  connection: "online" | "offline" | "unreachable";
+  /** The mobile drawer, the command palette, and the title of the app on screen. */
+  ui: { drawerOpen: boolean; setDrawerOpen(open: boolean): void; paletteOpen: boolean; setPaletteOpen(open: boolean): void; title: string; setTitle(title: string): void };
 }
 
 export const ShellContext = createContext<ShellContextValue | null>(null);
