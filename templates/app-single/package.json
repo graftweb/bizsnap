@@ -13,8 +13,8 @@
   "dependencies": {
     "@bizsnap/sdk": "0.0.0",
     "@bizsnap/ui": "0.0.0",
-    "@graftweb/app": "^0.5.1",
-    "@graftweb/react": "^0.5.1",
+    "@graftweb/app": "^0.6.1",
+    "@graftweb/react": "^0.6.1",
     "lucide-react": "^1.96.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
@@ -22,8 +22,8 @@
   "devDependencies": {
     "@bizsnap/cli": "0.0.0",
     "@bizsnap/dev": "0.0.0",
-    "@graftweb/pack": "^0.5.1",
-    "@graftweb/vite-plugin": "^0.5.1",
+    "@graftweb/pack": "^0.6.1",
+    "@graftweb/vite-plugin": "^0.6.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

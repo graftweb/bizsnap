@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@bizsnap/manifest": "0.0.0",
-    "@graftweb/protocol": "^0.5.1"
+    "@graftweb/protocol": "^0.6.1"
   },
   "engines": {
     "node": ">=22.22.0"
