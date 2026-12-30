@@ -1,11 +1,12 @@
 import { Audit, Nav, Perm, SHELL_CONTRACTS, Ui, User, Widget, type ConfirmOptions, type NavOptions, type ShortcutInfo, type ToastOptions, type UserInfo } from "@bizsnap/sdk";
-import type { ExposeOptions, GraftHost } from "@graftweb/host";
-import { GraftError, type CallContext, type MethodRef } from "@graftweb/protocol";
+import type { ExposeOptions, GraftHost, NavigateRequest } from "@graftweb/host";
+import { GraftError, graftUi, type CallContext, type MethodRef, type Source } from "@graftweb/protocol";
 import type { ShellAuditEntry } from "../api/types";
 import type { CatalogIndex } from "../catalog";
 import sdkContractsSource from "../../../../packages/sdk/src/contracts.ts?raw";
 import { checkAuditEntry } from "./audit";
 import { contractSources } from "./contract-sources";
+import { graftConfirm, graftPrompt, graftShortcut, graftToast, navigateTarget, type PromptDialogOptions } from "./graft-ui";
 import { resolveNavTarget, resolvePanelTarget } from "./nav";
 import type { PermissionBroker } from "./permissions";
 import { RateLimiter } from "./rate-limit";
@@ -27,6 +28,7 @@ export interface ShellServices {
   closePanel(): void;
   toast(appId: string, options: ToastOptions): Promise<boolean>;
   confirm(appId: string, options: ConfirmOptions): Promise<boolean>;
+  prompt(appId: string, options: PromptDialogOptions): Promise<string | null>;
   shortcut(appId: string, key: ShortcutInfo): boolean;
   permissions: PermissionBroker;
   audit(entry: ShellAuditEntry): void;
@@ -146,6 +148,38 @@ export function exposeShellContracts(host: GraftHost, s: ShellServices): () => v
       { interactive: true },
     ),
     serve(host, Ui.methods.shortcut, (ctx, key) => s.shortcut(appOf(ctx), shortcutInfo(key))),
+    // Graft's standard graft.ui.*, for apps written for any Graft host: the same toasts, dialogs and limits.
+    serve(host, graftUi.methods.toast, (ctx, message, options) => {
+      const app = appOf(ctx);
+      const o = graftToast(message, options);
+      limited(ui, app);
+      void s.toast(app, o);
+    }),
+    serve(
+      host,
+      graftUi.methods.confirm,
+      (ctx, message, options) => {
+        const app = appOf(ctx);
+        const o = graftConfirm(message, options);
+        limited(dialogs, app);
+        return s.confirm(app, o);
+      },
+      { interactive: true },
+    ),
+    serve(
+      host,
+      graftUi.methods.prompt,
+      (ctx, message, options) => {
+        const app = appOf(ctx);
+        const o = graftPrompt(message, options);
+        limited(dialogs, app);
+        return s.prompt(app, o);
+      },
+      { interactive: true },
+    ),
+    serve(host, graftUi.methods.shortcut, (ctx, keys) => {
+      s.shortcut(appOf(ctx), graftShortcut(keys));
+    }),
     serve(host, Perm.methods.check, (ctx, permissions) => s.permissions.check(appOf(ctx), permissions)),
     serve(host, Perm.methods.request, (ctx, permissions, options) => s.permissions.request(appOf(ctx), permissions, (options as { reason?: unknown } | undefined)?.reason), { interactive: true }),
     serve(host, Audit.methods.log, (ctx, entry) => {
@@ -165,4 +199,20 @@ export function exposeShellContracts(host: GraftHost, s: ShellServices): () => v
     offs.push(host.contracts.publish(c, source ? { source } : {}));
   }
   return () => offs.forEach((off) => off());
+}
+
+/** policy.onNavigateRequest: app.navigateHost goes where bizsnap.nav open() would, and is refused where it would fail. */
+export function navigateRequestHandler(s: Pick<ShellServices, "index" | "navigate" | "openTab">): (req: NavigateRequest, caller: Source) => boolean {
+  return (req, caller) => {
+    if (caller.kind !== "app") return false;
+    let path: string;
+    try {
+      path = resolveNavTarget(s.index(), navigateTarget(req));
+    } catch {
+      return false;
+    }
+    if (req.newTab) s.openTab(path);
+    else s.navigate(path, { replace: req.replace });
+    return true;
+  };
 }

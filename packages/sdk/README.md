@@ -24,4 +24,6 @@ await app.remote("host", Ui).toast({ title: "Saved", level: "success" });
 | `Audit` (`bizsnap.audit`) | `log(entry)` |
 | `Widget` (`bizsnap.widget`) | `setTitle(title)`, `setBadge(badge)`, `openSettings()` |
 
+The Shell also offers Graft's standard host features, for apps written for any Graft host: `graft.ui.*` (`toast`, `confirm`, `prompt`, `shortcut`; `hostUi(app)` and `forwardShortcuts` of `@graftweb/app/ui`) and `app.navigateHost(to, { newTab, replace })`. They lead to the same toasts, dialogs, shortcuts and navigation as `bizsnap.ui` and `bizsnap.nav`, with the same limits; a BizSnap app may use either.
+
 A backend that needs a permission the user has not allowed yet answers `403` with `permissionRequired([...])`; the Shell asks the user and retries once.

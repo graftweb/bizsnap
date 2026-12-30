@@ -3,7 +3,8 @@
 The BizSnap Shell: the Graft host page. It draws the top bar, the sidebar (a drawer on phones, with a bottom
 navigation), the dashboard and the Apps screen, the settings and administration pages, and binds each package route
 to its Mini App. It also offers the Shell contracts of `@bizsnap/sdk` (`bizsnap.user`, `bizsnap.nav`, `bizsnap.ui`,
-`bizsnap.perm`, `bizsnap.audit`, `bizsnap.widget`) to the apps.
+`bizsnap.perm`, `bizsnap.audit`, `bizsnap.widget`) to the apps, and Graft's `graft.ui.*` and `app.navigateHost`
+on the same dialogs and navigation.
 
 ## Development
 

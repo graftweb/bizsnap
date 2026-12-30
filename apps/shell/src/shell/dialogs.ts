@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from "react";
 import type { ConfirmOptions } from "@bizsnap/sdk";
+import type { PromptDialogOptions } from "../graft/graft-ui";
 import type { PermissionPrompt, PromptAnswer } from "../graft/permissions";
 
 /** A modal the Shell draws over everything, for an app or for itself. */
 export type HostDialog =
   | { id: number; kind: "confirm"; appName?: string; options: ConfirmOptions; resolve: (v: boolean) => void }
+  | { id: number; kind: "prompt"; appName?: string; options: PromptDialogOptions; resolve: (v: string | null) => void }
   | { id: number; kind: "permission"; appName: string; appIcon?: string; prompt: PermissionPrompt; resolve: (v: PromptAnswer) => void };
 
 type NewDialog = HostDialog extends infer D ? (D extends HostDialog ? Omit<D, "id" | "resolve"> : never) : never;
@@ -33,7 +35,7 @@ export class DialogQueue {
 
   /** Answer every dialog with its refusal, such as at sign-out. */
   clear(): void {
-    for (const d of this.#items) (d.resolve as (v: unknown) => void)(d.kind === "confirm" ? false : "deny");
+    for (const d of this.#items) (d.resolve as (v: unknown) => void)(refusal(d));
     this.#items = [];
     this.#emit();
   }
@@ -48,6 +50,11 @@ export class DialogQueue {
   #emit() {
     for (const fn of this.#listeners) fn();
   }
+}
+
+/** What a dialog answers when it is dismissed. */
+export function refusal(d: HostDialog): unknown {
+  return d.kind === "confirm" ? false : d.kind === "prompt" ? null : "deny";
 }
 
 export function useCurrentDialog(q: DialogQueue): HostDialog | undefined {

@@ -1,17 +1,20 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bizsnap/ui/components";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input } from "@bizsnap/ui/components";
 import { ShieldCheckIcon } from "lucide-react";
+import { useState } from "react";
 import { useShell } from "./context";
-import { useCurrentDialog } from "./dialogs";
+import { refusal, useCurrentDialog, type HostDialog } from "./dialogs";
 
 /**
- * The dialogs the Shell draws for apps: confirmations and permission requests. They are part of the Shell page,
+ * The dialogs the Shell draws for apps: confirmations, prompts and permission requests. They are part of the Shell page,
  * above every frame, so an app can neither draw nor cover them.
  */
 export function HostDialogs() {
   const { dialogs, t } = useShell();
   const d = useCurrentDialog(dialogs);
   if (!d) return null;
-  const close = () => dialogs.answer(d.id, d.kind === "confirm" ? false : "deny");
+  const close = () => dialogs.answer(d.id, refusal(d));
+
+  if (d.kind === "prompt") return <PromptDialog key={d.id} d={d} close={close} answer={(v) => dialogs.answer(d.id, v)} />;
 
   if (d.kind === "confirm") {
     const o = d.options;
@@ -71,6 +74,38 @@ export function HostDialogs() {
             <Button onClick={() => dialogs.answer(d.id, "allow")}>{t("perm.allow")}</Button>
           </div>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PromptDialog({ d, close, answer }: { d: Extract<HostDialog, { kind: "prompt" }>; close: () => void; answer: (v: string) => void }) {
+  const { t } = useShell();
+  const o = d.options;
+  const [value, setValue] = useState(o.defaultValue ?? "");
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent showCloseButton={false} data-testid="host-prompt" className="max-w-md">
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            answer(value);
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{o.title}</DialogTitle>
+            {o.description && <DialogDescription className="whitespace-pre-line">{o.description}</DialogDescription>}
+            {d.appName && <p className="text-xs text-muted-foreground">{t("confirm.from", { app: d.appName })}</p>}
+          </DialogHeader>
+          <Input autoFocus value={value} maxLength={1000} placeholder={o.placeholder} aria-label={o.title} onChange={(e) => setValue(e.target.value)} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              {o.cancelLabel ?? t("common.cancel")}
+            </Button>
+            <Button type="submit">{o.confirmLabel ?? t("common.confirm")}</Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

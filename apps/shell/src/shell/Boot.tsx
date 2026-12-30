@@ -15,7 +15,7 @@ import { AuditSink } from "../graft/audit";
 import { exposeBackendProxy, TokenCache } from "../graft/backend";
 import { TimingStore } from "../graft/timing";
 import { downloadPackage, syncCatalog, type SyncAction } from "../graft/catalog-sync";
-import { exposeShellContracts, type WidgetFrame } from "../graft/contracts";
+import { exposeShellContracts, navigateRequestHandler, type WidgetFrame } from "../graft/contracts";
 import { createShellHost, userContext } from "../graft/host";
 import { resolveNavTarget } from "../graft/nav";
 import { PermissionBroker } from "../graft/permissions";
@@ -129,6 +129,8 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
       }),
   );
   const hostRef = useRef<GraftHost | null>(null);
+  // app.navigateHost, answered by the Shell's navigation once the contracts are there (refused before).
+  const navigateRef = useRef<ReturnType<typeof navigateRequestHandler> | null>(null);
   // Changes the broker made itself, so that the same change pushed back by the backend is not sent twice.
   const localChanges = useRef(new Map<string, number>());
 
@@ -153,7 +155,13 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
   useEffect(() => {
     let created: GraftHost | undefined;
     let live = true;
-    createShellHost({ index: () => indexRef.current, theme: { mode: theme, tokens: themeTokens }, locale, user: session.user }).then(
+    createShellHost({
+      index: () => indexRef.current,
+      theme: { mode: theme, tokens: themeTokens },
+      locale,
+      user: session.user,
+      onNavigateRequest: (req, caller) => navigateRef.current?.(req, caller) ?? false,
+    }).then(
       (h) => {
         created = h;
         // Graft's debug handle (globalThis.__GRAFT__, the last host created), for the console and the end-to-end
@@ -182,11 +190,15 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
   useEffect(() => {
     if (!host) return;
     const audit = new AuditSink((entries) => api.audit(entries));
-    const off = exposeShellContracts(host, {
+    const nav = {
       index: () => indexRef.current,
+      navigate: (path: string, o: { replace?: boolean }) => void router.navigate(path, { replace: o.replace === true }),
+      openTab: (path: string) => void window.open(path, "_blank", "noopener"),
+    };
+    navigateRef.current = navigateRequestHandler(nav);
+    const off = exposeShellContracts(host, {
+      ...nav,
       user: () => sessionRef.current.user,
-      navigate: (path, o) => void router.navigate(path, { replace: o.replace === true }),
-      openTab: (path) => void window.open(path, "_blank", "noopener"),
       openPanel: (app, route, o) => void router.navigate(withPanel(router.state.location, app, route), { replace: o.replace === true }),
       closePanel: () => {
         const loc = router.state.location;
@@ -194,6 +206,7 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
       },
       toast: (appId, o) => showToast(o, appNameRef.current(appId)),
       confirm: (appId, options) => dialogs.show({ kind: "confirm", appName: appNameRef.current(appId), options }),
+      prompt: (appId, options) => dialogs.show({ kind: "prompt", appName: appNameRef.current(appId), options }),
       shortcut: (_appId, key) => shellShortcut(key, {
           closeAll: () => {
             setDrawerOpen(false);
@@ -207,6 +220,7 @@ function SignedIn({ api, session, onSessionChange, onSignedOut }: { api: ShellAp
     });
     const offProxy = exposeBackendProxy(host, { tokens, timing, request: (azp, permissions) => broker.request(azp, permissions) });
     return () => {
+      navigateRef.current = null;
       off();
       offProxy();
       void audit.flush().then(() => audit.dispose());
