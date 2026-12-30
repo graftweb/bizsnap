@@ -1,4 +1,4 @@
-import { createHost, DEFAULT_RUNTIME_ORIGIN, type GraftHost, type HostContext } from "@graftweb/host";
+import { createHost, DEFAULT_RUNTIME_ORIGIN, type GraftHost, type HostContext, type HostPolicy } from "@graftweb/host";
 import type { UserInfo } from "@bizsnap/sdk";
 import { runtimeOrigin } from "virtual:graft/runtime";
 import type { CatalogIndex } from "../catalog";
@@ -9,6 +9,8 @@ export interface ShellHostOptions {
   theme: { mode: "light" | "dark"; tokens?: Record<string, string> };
   locale: string;
   user: UserInfo;
+  /** app.navigateHost: the Shell navigates and answers true, or refuses. */
+  onNavigateRequest: NonNullable<HostPolicy["onNavigateRequest"]>;
 }
 
 /** What apps see of the signed-in user in Graft's context: display information and the time zone. */
@@ -50,6 +52,7 @@ export function createShellHost(o: ShellHostOptions): Promise<GraftHost> {
     policy: {
       canCall: policy.canCall,
       canSubscribe: policy.canSubscribe,
+      onNavigateRequest: o.onNavigateRequest,
       maxTimeoutMs: MAX_CALL_MS,
       maxLiveInstances: maxLiveInstances(),
     },

@@ -108,6 +108,7 @@ BizSnap 有三类权限：
 ## 5. 跨 App 导航与调用
 
 - 跳转到其他 App 或 Host 页面：`Nav.open({ app: "acme.crm.web", route: "/deals/42" })` 或 `Nav.open({ path: "/crm/deals/42" })`；显示为链接时用 `Nav.hrefFor(target)` 得到 `href`。
+- 为任意 Graft 宿主编写的 App 也可以用 Graft 0.6 的标准接口：`app.navigateHost("/crm/deals/42")` 或 `app.navigateHost({ app: "acme.crm.web", route: "/deals/42" })`，以及 `@graftweb/app/ui` 的 `hostUi(app)`（toast、confirm、prompt）和 `forwardShortcuts`；Shell 把它们映射到与 `Nav`、`Ui` 相同的导航、对话框和快捷键，限制也相同。
 - App 内跳转用 React Router 的 `<Link>` / `navigate`；App 路由由 `bizsnap.json` 的 `routes` 映射到 Host 路径，App 不需要知道自己的挂载路径。
 - 跨 App 的数据调用走后端：Rootstock 的 `env.RS.app("<app id>").fetch(...)`，需要对方在 `exports.scopes` 中导出该 scope，并在本包 `delegated` 或 `requires.packages` 中声明。前端 App 之间的方法调用只允许同包或已声明依赖的包。
 
