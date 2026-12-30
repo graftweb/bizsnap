@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { APP_ID_PATTERN } from "@bizsnap/manifest";
+import { PLATFORM_APP } from "@bizsnap/sdk";
 import { generateSigningKey, RootstockApiError } from "@graftweb/rootstock-host";
 import { LOCATION_HINTS, type LocationHint } from "@graftweb/rootstock-protocol";
 import type { AppEnv } from "../context.js";
@@ -139,6 +141,15 @@ export const operatorRoutes = (platformPackage?: PlatformPackage) => new Hono<Ap
     if (!t) throw notFound("no such tenant");
     const r = await call(operatorClient(c.env).getTenant(t.id));
     return c.json({ location: r.location?.hint ?? null });
+  })
+  // Where the tenant's data runs now (a diagnosis: nothing moves). ?app= (repeatable) names apps with a backend; the
+  // platform app by default.
+  .get("/tenants/:id/placement", async (c) => {
+    const t = await getTenantRow(c.env.DB, c.req.param("id"));
+    if (!t) throw notFound("no such tenant");
+    const apps = c.req.queries("app") ?? [PLATFORM_APP];
+    if (apps.length > 20 || apps.some((a) => !APP_ID_PATTERN.test(a))) throw invalid("app must be app ids (at most 20)", [{ path: "app", message: "app id" }]);
+    return c.json(await call(operatorClient(c.env).getPlacement(t.id, apps)));
   })
   .put("/tenants/:id/location", async (c) => {
     const t = await getTenantRow(c.env.DB, c.req.param("id"));

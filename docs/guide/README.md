@@ -131,7 +131,19 @@ BizSnap 有三类权限：
 - **自己实现的 `SqlDatabase`**（例如测试替身）要补上 `withBudget`：接口在 0.5 新增了这个方法，可以简单地返回自身。
 - **看时间花在哪里**：网关在 App 路径的应答中带 `Server-Timing`：`rs-app`（App 的 Worker 到响应头）、`rs-sql`（SQL 往返耗时之和，`desc` 为次数）、`rs-kv`、`rs-blob`、`rs-queue`、`rs-gateway`（网关的全部时间）。`rootstock.fetch` 把这个头原样交给 App；管理后台「应用诊断」的「最近的请求」也显示它们。`rs-sql` 的次数随数据量增长，往往就是逐行查询。
 
-### 7.2 其他
+### 7.2 读取其他 App 的数据库（Rootstock 0.6）
+
+跨模块报表这类只读需求，可以直接读另一个 App 的 SQL 数据库，而不必复制数据或逐条调用它的接口（示例：[`examples/sales-report`](../../examples/sales-report) 的 `/company` 读 CRM 导出的 `api_deal_stats`）。
+
+- **拥有方声明可读的内容**：`"DB": { "type": "sql", "migrations": "migrations/", "exports": ["api_deal_stats"] }`。导出用 `api_*` 视图，表可以在视图后面改，视图的列保持不变。
+- **读取方声明绑定并申请权限**：`"resources": { "CRM": { "type": "sql", "readFrom": { "app": "acme.crm.web", "binding": "DB" }, "reason": "…" } }`，以及 `"auth": { "requests": { "app": ["infra:sql:acme.crm.web/DB#r"] } }`。
+- **跨包时由管理员批准**：同一个包内的 App 安装时自动授予；读取其他包的数据库在安装计划的「需要你确认的权限」中列出，并注明可以读取其中全部数据——`exports` 是约定，不是访问控制。只授予给可信的包。未授予时 `env.CRM` 不存在，接口应返回明确的错误。
+- **只读、有预算**：只能 `prepare()`/`batch()` 读；写入和 `exec()` 以 `E_FORBIDDEN` 失败。查询运行在拥有方的数据库上，默认每条语句最多读 100 万行，建议再用 `withBudget` 收紧（示例用 1 万行）。
+- **不能跨库 JOIN**：自己的表和对方的视图分别查询，在 Worker 里合并。
+- **注意行级权限**：经 `readFrom` 读到的是整个数据库，不经过对方按用户过滤的逻辑。按用户可见范围展示的数据（例如“我能看到的商机”）仍应经对方后端以用户身份调用（`env.RS.app(...).fetch`）；`readFrom` 适合汇总、统计等不暴露个人可见范围的数据，并用单独的 scope（示例为 `report.company`）限制谁能看。
+- **测试**：`createTestEnv({ migrations: { CRM: [...对方的迁移 SQL] } })` 构建对方的数据库，之后该绑定只读。
+
+### 7.3 其他
 
 〔待定〕将覆盖：每个 App 自有数据库（Rootstock migrations）、租户隔离（多租户部署下按租户划分存储）、以 claims 过滤的行级权限、引用其他包的主数据（只存 id，读时经后端调用）、软删除与审计字段约定。
 

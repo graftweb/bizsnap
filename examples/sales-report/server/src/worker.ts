@@ -1,5 +1,6 @@
 // The report's backend. It keeps no data: it reads the CRM's deals for the user, with the scope the CRM exports
-// (app:acme.crm.web:crm.read; bizsnap.json requires acme.crm and names the permission in "delegated").
+// (app:acme.crm.web:crm.read; bizsnap.json requires acme.crm and names the permission in "delegated"), and the
+// company-wide totals from the CRM's database itself, read-only (env.CRM, a readFrom binding).
 import { defineWorker, router } from "@graftweb/rootstock";
 import { fromRootstock, requiredPermissions } from "@bizsnap/server-sdk";
 import type { Env } from "../rootstock-env";
@@ -39,6 +40,9 @@ function summarize(deals: Deal[], keyOf: (d: Deal) => [string, string]): Row[] {
 
 const winRate = (won: number, lost: number) => (won + lost ? won / (won + lost) : null);
 
+/** A read of another app's database runs on that database: a small budget keeps it from holding the CRM up. */
+const COMPANY_BUDGET = { rowsRead: 10_000 };
+
 const api = router<Env>().get("/summary", { scope: "report.read", user: true }, async (_request, env) => {
   // For the same user: the gateway gives the CRM only what the user may do there and this app's grant allows.
   // A refusal that names what the user may allow becomes a permission request.
@@ -59,7 +63,21 @@ const api = router<Env>().get("/summary", { scope: "report.read", user: true }, 
     byCustomer: summarize(deals, (d) => [String(d.customer_id), d.customer]),
     byOwner: summarize(deals, (d) => [d.owner_id, d.owner_name]),
   });
-});
+})
+  // Every deal of the company, not only those the user sees in the CRM: totals only, from the view the CRM exports
+  // (api_deal_stats), for those with report.company. The binding is there only while an administrator has granted
+  // infra:sql:acme.crm.web/DB#r to this app.
+  .get("/company", { scope: "report.company", user: true }, async (_request, env) => {
+    if (!env.CRM) return Response.json({ error: { code: "CRM_DB_NOT_GRANTED", message: "this app may not read the CRM's database" } }, { status: 503 });
+    const { results } = await env.CRM.withBudget(COMPANY_BUDGET)
+      .prepare("SELECT stage, SUM(deals) AS deals, SUM(amount) AS amount FROM api_deal_stats GROUP BY stage")
+      .all<{ stage: Deal["stage"]; deals: number; amount: number }>();
+    const of = (stage: Deal["stage"]) => results.find((r) => r.stage === stage) ?? { deals: 0, amount: 0 };
+    const won = of("won");
+    const lost = of("lost").deals;
+    const all = results.reduce((n, r) => n + r.deals, 0);
+    return Response.json({ won: won.deals, lost, open: all - won.deals - lost, wonAmount: won.amount, winRate: winRate(won.deals, lost) });
+  });
 
 export default defineWorker<Env>({
   fetch: api.fetch,

@@ -171,7 +171,7 @@ curl -X POST https://<任一租户子域名，例如 ops>.<BASE_DOMAIN>/api/oper
 curl -X POST https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/platform -H "authorization: Bearer $OPERATOR_KEY"
 ```
 
-**数据位置**（需要 Rootstock 0.5）：在 Cloudflare 上，租户的数据（注册表、认证状态、各 App 的数据库、KV、队列和日志）建在哪里，由登记时的位置提示决定；没有提示时，建在第一次使用它的请求附近（例如执行建租户命令的运营方所在地），可能离用户很远。请求体可以带 `"location": "apac"`（取值见开头配置表中的 `defaultTenantLocation`），不带时取部署配置 `defaultTenantLocation`。**提示只影响此后新建的数据，已有数据不会移动**，所以要在建租户时给对。查看与修改：
+**数据位置**（需要 Rootstock 0.5，建议 0.6）：在 Cloudflare 上，租户的数据（注册表、认证状态、各 App 的数据库、KV、队列和日志）建在哪里，由登记时的位置提示决定；没有提示时，建在第一次使用它的请求附近（例如执行建租户命令的运营方所在地），可能离用户很远。请求体可以带 `"location": "apac"`（取值见开头配置表中的 `defaultTenantLocation`），不带时取部署配置 `defaultTenantLocation`。**提示只影响此后新建的数据，已有数据不会移动**，所以要在建租户时给对。查看与修改：
 
 ```sh
 curl https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/location -H "authorization: Bearer $OPERATOR_KEY"
@@ -180,6 +180,17 @@ curl -X PUT https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/location -H "aut
 ```
 
 修改后只有之后新建的对象（例如新安装的 App）建在新地区，已有 App 的数据仍在原处。
+
+**同一个租户 id 的数据位置不会变**：数据对象按租户 id 和 App id 命名，删除租户后用同一个 id 重建，拿回的还是原来那些对象，位置也还是第一次创建时的位置，与新的提示无关。要把租户放到别处，请用一个从未用过的 id 新建。
+
+查看数据实际在哪个数据中心运行（需要 Rootstock 0.6；只是诊断，不会移动数据）：
+
+```sh
+curl "https://ops.<BASE_DOMAIN>/api/operator/tenants/acme/placement" -H "authorization: Bearer $OPERATOR_KEY"
+# {"tenantId":"acme","platform":"cloudflare","hint":"apac","gateway":"HKG","registry":"HKG","auth":"HKG","apps":{"bizsnap.platform":{"DB":"HKG"}}}
+```
+
+默认只看平台 App 的数据库；`?app=acme.crm.web&app=…` 指定有后端的 App（没有活动部署的 App 会让请求返回 `503 E_NO_DEPLOYMENT`）。
 
 检查：
 

@@ -18,6 +18,7 @@ What it shows:
 | `bizsnap.json` `shortcuts` | deals, customers, and "new deal" as a quick action, for the Apps screen and the sidebar |
 | `bizsnap.json` `delegated` | what the backend does for users, with the reasons people are shown: notifications, audit, the Host's directory |
 | `bizsnap.json` `exports` | `crm.read`, which apps of other packages may be given (to read deals) |
+| `server/rootstock.json` `DB.exports`, `server/migrations/0003_api_views.sql` | `api_deal_stats`, company-wide totals by stage and month that other apps may read from this database (the sales report's `readFrom`) |
 | `src/routes/root.tsx` | the app's own navigation between its sections; the Shell draws the rest |
 | `src/routes/deals.tsx` | a list with search and a stage filter in the URL (the widget links to `/crm?stage=…`) |
 | `src/routes/deal.tsx` | moving a deal with the revision it was read at: a move by someone else meanwhile answers `STALE` |

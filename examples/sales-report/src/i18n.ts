@@ -22,6 +22,8 @@ const en = {
   retry: "Retry",
   error: "Something went wrong",
   empty: "No deals yet",
+  company: "Whole company",
+  companyDescription: "Every deal in the CRM, not only yours",
 };
 
 export type Messages = typeof en;
@@ -48,6 +50,8 @@ const zhCN: Messages = {
   retry: "重试",
   error: "出错了",
   empty: "暂无商机",
+  company: "全公司",
+  companyDescription: "客户管理中的全部商机，不限于你能看到的",
 };
 
 export function useT() {

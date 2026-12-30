@@ -17,6 +17,9 @@ export interface Summary {
   byOwner: Row[];
 }
 
+/** Every deal of the company, for those with report.company. */
+export type CompanyTotals = Summary["total"];
+
 /** A refusal of the backend, with its error code (CRM_UNAVAILABLE, …) for the page to explain. */
 export class ApiError extends Error {
   constructor(
@@ -43,6 +46,11 @@ export function useApi() {
           throw new ApiError(e?.code ?? "E_" + res.status, e?.message ?? res.statusText);
         }
         return res.json();
+      },
+      /** null when the user may not see them, or the administrator did not let this app read the CRM's database. */
+      company: async (): Promise<CompanyTotals | null> => {
+        const res = await api.fetch("/company");
+        return res.ok ? res.json() : null;
       },
     };
   }, [app]);

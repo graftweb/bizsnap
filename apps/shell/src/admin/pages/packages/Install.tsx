@@ -26,10 +26,13 @@ function Section({ title, description, children }: { title: string; description?
 
 function Perm({ appId, permission, isNew }: { appId: string; permission: string; isNew?: boolean }) {
   const t = useAdminT();
+  // A readFrom binding: the whole database of another app, read-only.
+  const sqlRead = /^infra:sql:([^/]+)\/([^#]+)#r$/.exec(permission);
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <span className="font-mono text-xs">{permission}</span>
       <span className="text-xs text-muted-foreground">{appId}</span>
+      {sqlRead ? <span className="text-xs text-muted-foreground">{t("plan.readsSql", { app: sqlRead[1]!, binding: sqlRead[2]! })}</span> : null}
       {isNew ? <Badge variant="secondary">{t("plan.new")}</Badge> : null}
     </span>
   );
