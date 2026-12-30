@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { checkPackage, type BizSnapManifest, type CheckedApp } from "@bizsnap/manifest";
-import { plan, type InstalledPackage } from "../../services/host/src/packages/plan";
+import { plan, toGrant, type InstalledPackage } from "../../services/host/src/packages/plan";
 import { indexCatalog } from "../../apps/shell/src/catalog";
 import { appMayReach } from "../../apps/shell/src/graft/policy";
 
@@ -35,12 +35,16 @@ describe("installing the sales report next to the CRM", () => {
     expect(p.missingDependencies).toEqual([{ id: "acme.crm", range: "^0.1.0" }]);
   });
 
-  it("may be given the scope the CRM exports, without an administrator", async () => {
+  it("may be given the scope the CRM exports without an administrator, the CRM's database only with one", async () => {
     const crm = await example("crm");
     const report = await example("sales-report");
     const p = plan({ ...report, installed: [installed(crm.manifest)] });
     expect(p.missingDependencies).toEqual([]);
-    expect(p.needsApproval).toEqual([]);
+    // Reading the CRM's database gives every row of it, whatever it exports: an administrator decides.
+    expect(p.needsApproval.map((n) => [n.permission, n.kind])).toEqual([["infra:sql:acme.crm.web/DB#r", "app"]]);
+    expect(p.resources).toEqual([]);
+    // Rootstock puts the binding in env only for "r" itself.
+    expect(toGrant(["infra:sql:acme.crm.web/DB#r"])).toEqual([{ resource: "infra:sql:acme.crm.web/DB", access: ["r"] }]);
     expect(p.delegated.map((d) => [d.permission, d.preTrustable])).toEqual([["app:acme.crm.web:crm.read", true]]);
     expect(p.blocking).toEqual([]);
   });
@@ -49,7 +53,7 @@ describe("installing the sales report next to the CRM", () => {
     const crm = await example("crm");
     const report = await example("sales-report", (r) => r.auth.requests.delegate.push("app:acme.crm.web:crm.write"));
     const p = plan({ ...report, installed: [installed(crm.manifest)] });
-    expect(p.needsApproval.map((n) => n.permission)).toEqual(["app:acme.crm.web:crm.write"]);
+    expect(p.needsApproval.map((n) => n.permission)).toEqual(["infra:sql:acme.crm.web/DB#r", "app:acme.crm.web:crm.write"]);
     expect(p.delegated.find((d) => d.permission === "app:acme.crm.web:crm.write")?.preTrustable).toBe(false);
   });
 

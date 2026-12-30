@@ -175,7 +175,8 @@ export function plan(input: PlanInput): InstallPlan {
       secrets.push({ appId: a.id, name: s.name, required: s.required === true, ...(typeof s.reason === "string" ? { reason: s.reason } : {}), set: (input.secretsSet?.[a.id] ?? []).includes(s.name) });
     }
     for (const [binding, r] of Object.entries(isObj(rm.resources) ? rm.resources : {})) {
-      if (!isObj(r) || typeof r.type !== "string" || r.shared !== undefined || r.type === "queue") continue;
+      // Shared and readFrom bindings use another app's storage (and its quota); queues have none.
+      if (!isObj(r) || typeof r.type !== "string" || r.shared !== undefined || r.readFrom !== undefined || r.type === "queue") continue;
       resources.push({ appId: a.id, binding, type: r.type, ...(typeof r.quota === "number" || typeof r.quota === "string" ? { quota: r.quota } : {}) });
     }
   }

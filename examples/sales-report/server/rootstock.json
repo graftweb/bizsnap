@@ -4,6 +4,16 @@
   "id": "acme.sales-report.web",
   "version": "0.1.0",
   "compatibilityDate": "2026-12-01",
+  "resources": {
+    "CRM": {
+      "type": "sql",
+      "readFrom": {
+        "app": "acme.crm.web",
+        "binding": "DB"
+      },
+      "reason": "Company-wide deal totals for the report"
+    }
+  },
   "auth": {
     "scopes": {
       "report.read": {
@@ -11,9 +21,18 @@
         "principals": [
           "user"
         ]
+      },
+      "report.company": {
+        "description": "See the company-wide totals",
+        "principals": [
+          "user"
+        ]
       }
     },
     "requests": {
+      "app": [
+        "infra:sql:acme.crm.web/DB#r"
+      ],
       "delegate": [
         "app:acme.crm.web:crm.read"
       ]

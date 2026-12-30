@@ -12,6 +12,7 @@ export function Component() {
   const nav = useRemote("host", Nav);
   const summary = useLoad(() => api.summary(), [api]);
   const s = summary.data;
+  const company = useLoad(() => api.company(), [api]).data;
 
   const columns = (label: string, open?: (r: Row) => void): DataColumn<Row>[] => [
     { id: "name", header: label, cell: (r) => <span className="font-medium">{r.name}</span>, sortValue: (r) => r.name },
@@ -58,6 +59,19 @@ export function Component() {
         <StatCard label={t.winRate} value={s ? t.percent(s.total.winRate) : "…"} hint={s ? t.wonDeals + " " + s.total.won + " · " + t.lost + " " + s.total.lost : undefined} />
         <StatCard label={t.openDeals} value={s ? String(s.total.open) : "…"} />
       </div>
+      {company ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.company}</CardTitle>
+            <p className="text-sm text-muted-foreground">{t.companyDescription}</p>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-3">
+            <StatCard label={t.wonAmount} value={t.money(company.wonAmount)} />
+            <StatCard label={t.winRate} value={t.percent(company.winRate)} hint={t.wonDeals + " " + company.won + " · " + t.lost + " " + company.lost} />
+            <StatCard label={t.openDeals} value={String(company.open)} />
+          </CardContent>
+        </Card>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>

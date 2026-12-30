@@ -1,5 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestEnv, type TestEnv } from "@graftweb/rootstock/testing";
 import { PERMISSION_REQUIRED } from "@bizsnap/server-sdk";
 import type { Env } from "../rootstock-env";
@@ -15,10 +16,18 @@ const bolt: [number, string] = [2, "Bolt"];
 const ann: [string, string] = ["ann", "Ann"];
 const ben: [string, string] = ["ben", "Ben"];
 
+// The CRM's database as its migrations build it (sample rows included), for the readFrom binding CRM.
+const crmMigrations = new URL("../../../crm/server/migrations/", import.meta.url);
+const crmDb = readdirSync(crmMigrations)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .map((f) => readFileSync(new URL(f, crmMigrations), "utf8"));
+
 beforeEach(async () => {
   crmAnswer = undefined;
   t = await createTestEnv<Env>({
     dir: fileURLToPath(new URL("..", import.meta.url)),
+    migrations: { CRM: crmDb },
     apps: {
       "acme.crm.web": (request) => {
         if (crmAnswer) return crmAnswer;
@@ -65,4 +74,24 @@ it("does not ask for a scope the app was not granted", async () => {
 
 it("needs its own scope", async () => {
   expect((await t.fetch(worker, "/summary", { principal: { userId: "ann", scopes: [] } })).status).toBe(403);
+});
+
+describe("company-wide totals", () => {
+  const company = (scopes?: string[]) => t.fetch(worker, "/company", { principal: { userId: "ann", ...(scopes ? { scopes } : {}) } });
+
+  it("reads the view the CRM exports", async () => {
+    const r = await (await company()).json();
+    const { results } = await t.env.CRM.prepare("SELECT stage, deals, amount FROM api_deal_stats").all<{ stage: string; deals: number; amount: number }>();
+    const sum = (stage: string, k: "deals" | "amount") => results.filter((x) => x.stage === stage).reduce((n, x) => n + x[k], 0);
+    expect(r).toMatchObject({ won: sum("won", "deals"), lost: sum("lost", "deals"), wonAmount: sum("won", "amount") });
+    expect(r.won + r.lost + r.open).toBe(results.reduce((n, x) => n + x.deals, 0));
+  });
+
+  it("cannot write to the CRM's database", async () => {
+    await expect(t.env.CRM.prepare("DELETE FROM deals").run()).rejects.toMatchObject({ code: "E_FORBIDDEN" });
+  });
+
+  it("needs report.company", async () => {
+    expect((await company(["report.read"])).status).toBe(403);
+  });
 });

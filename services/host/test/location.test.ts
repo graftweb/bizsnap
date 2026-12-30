@@ -108,3 +108,21 @@ describe("a tenant's location", () => {
     expect(registered("acme")).not.toHaveProperty("location");
   });
 });
+
+describe("a tenant's placement", () => {
+  it("tells the operator where the platform app's data runs, or the apps asked for", async () => {
+    expect((await create("acme", { location: "apac" })).status).toBe(201);
+    const r = await h.request("/api/operator/tenants/acme/placement", { headers: OPERATOR });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ tenantId: "acme", hint: "apac", registry: "HKG", apps: { "bizsnap.platform": { DB: "HKG" } } });
+    const two = await h.request("/api/operator/tenants/acme/placement?app=acme.crm.web&app=bizsnap.platform", { headers: OPERATOR });
+    expect(Object.keys(two.json.apps)).toEqual(["acme.crm.web", "bizsnap.platform"]);
+  });
+
+  it("needs the operator key, a tenant of this host and app ids", async () => {
+    expect((await create("acme")).status).toBe(201);
+    expect((await h.request("/api/operator/tenants/acme/placement")).status).toBe(401);
+    expect((await h.request("/api/operator/tenants/nobody/placement", { headers: OPERATOR })).status).toBe(404);
+    expect((await h.request("/api/operator/tenants/acme/placement?app=../x", { headers: OPERATOR })).status).toBe(400);
+  });
+});

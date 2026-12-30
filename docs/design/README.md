@@ -396,7 +396,7 @@ Graft 的 registry 每个浏览器一份，所以客户端要和服务端目录�
 | 9 | 主题在 connect 之前拿不到 | 首帧闪烁 | iframe 的 `color-scheme` + 骨架屏 | G5（Graft 0.5.0 已解决） |
 | 10 | 浮层、Toast、快捷键跨不出 iframe | 体验割裂 | Host 方法提供 ui.* 和 shortcut 转发；手册写明规则 | G8 |
 | 11 | RR Framework mode 与 vite-plugin 不兼容 | 模板选型 | 用 Data mode（已实测通过） | G7 |
-| 12 | ERP 数据层：没有共享 SQL，也没有交互式事务 | 跨模块报表、库存记账 | 每个领域一个库 + 主数据服务 + 队列 saga；用条件更新加批量期望（Rootstock 0.5.0）实现原子性 | R8、R9 |
+| 12 | ERP 数据层：没有共享 SQL，也没有交互式事务 | 跨模块报表、库存记账 | 每个领域一个库 + 主数据服务 + 队列 saga；用条件更新加批量期望（Rootstock 0.5.0）实现原子性；跨模块报表用只读共享 SQL（`exports`/`readFrom`，Rootstock 0.6.0） | R8（0.6.0 已解决只读部分）、R9 |
 | 13 | 没有实时推送 | 通知要即时到达 | Host 后端提供 SSE，Shell 再转成 Graft 事件 | R11 |
 | 14 | 浏览器阻止第三方存储（Firefox 拦截全部 Cookie、Safari ITP） | 部分用户打不开 App | 启动时 `host.checkRuntime()` 给出引导；对官方可信 App 可以在新标签打开（`tabMode` 白名单） | 运行域上 PSL |
 | 15 | 两个框架都在 0.x | 小版本也可能破坏兼容 | 锁定版本，升级前读 release notes，e2e 覆盖 | 推动 1.0 |

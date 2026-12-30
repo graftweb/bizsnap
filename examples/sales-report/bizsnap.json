@@ -86,6 +86,16 @@
       "permissions": [
         "app:acme.sales-report.web:report.read"
       ]
+    },
+    "sales-report.manager": {
+      "name": {
+        "zh-CN": "销售报表管理",
+        "en": "Sales report manager"
+      },
+      "permissions": [
+        "app:acme.sales-report.web:report.read",
+        "app:acme.sales-report.web:report.company"
+      ]
     }
   }
 }

@@ -7,7 +7,10 @@
   "resources": {
     "DB": {
       "type": "sql",
-      "migrations": "migrations/"
+      "migrations": "migrations/",
+      "exports": [
+        "api_deal_stats"
+      ]
     }
   },
   "auth": {

@@ -188,6 +188,14 @@ export function createRootstockStub() {
         }
         if (rest === "data" && req.method === "DELETE") return Response.json({ appId: id });
       }
+      const pm = /^\/v1\/tenants\/([^/]+)\/placement$/.exec(p);
+      if (pm && req.method === "GET") {
+        const id = decodeURIComponent(pm[1]!);
+        if (!tenants.has(id)) return error(404, "E_NOT_FOUND");
+        const hint = (tenants.get(id)!.location as { hint?: string } | undefined)?.hint;
+        const wanted = new URL(req.url).searchParams.getAll("app");
+        return Response.json({ tenantId: id, platform: "cloudflare", ...(hint ? { hint } : {}), gateway: "HKG", registry: "HKG", auth: "HKG", apps: Object.fromEntries(wanted.map((a) => [a, { DB: "HKG" }])) });
+      }
       const tm = /^\/v1\/tenants\/([^/]+)$/.exec(p);
       if (tm) {
         const id = decodeURIComponent(tm[1]!);

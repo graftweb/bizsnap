@@ -512,6 +512,7 @@ interface DirectoryUser { id: string; name: string; email?: string; avatarUrl?: 
 | `POST /api/operator/tenants/{id}/platform` | — | 200 `{ version, digest, deployment, build? }`：（重新）部署这个构建自带的平台 App；包没有变化时不产生新部署。同时按这个构建声明 host scopes 和 Host 接口描述（与 Rootstock 中已有的相同时不写）。升级 Host 后对每个租户调用一次 |
 | `GET /api/operator/tenants/{id}/platform` | — | 200 `{ bundled: { version, digest }, active: { deployment, version, digest } \| null, upToDate: boolean }`：租户当前运行的平台 App 是否就是这个构建自带的 |
 | `GET /api/operator/tenants/{id}/location` | — | 200 `{ location: LocationHint \| null }`：Rootstock 登记中的位置提示 |
+| `GET /api/operator/tenants/{id}/placement` | `?app=<appId>`（可重复，最多 20 个；缺省为平台 App） | 200 Rootstock 的 `TenantPlacement`：`{ tenantId, platform, hint?, gateway?, registry?, auth?, apps?: { <appId>: { <binding>: colo } } }`，各对象此刻所在的 Cloudflare 数据中心（Rootstock 0.6 起）。只是诊断，不移动任何数据；指定的 App 没有活动部署时为 `503 E_NO_DEPLOYMENT` |
 | `PUT /api/operator/tenants/{id}/location` | `{ location: LocationHint \| null }`（`null` 清除提示） | 200 `{ location, previous, note }`：改写 Rootstock 登记中的位置提示，登记的其余部分（issuer、JWKS、hostUrl、策略）原样保留；与原来相同时不写。**只影响此后新建的数据**（`note` 写明这一点）：已有的数据留在原处，不会迁移。审计记 `tenant.location`（`{ from, to }`） |
 | `GET /api/operator/tenants` | — | `Page<TenantInfo & { createdAt: Timestamp }>` |
 | `DELETE /api/operator/tenants/{id}` | — | 204：删除 Rootstock 租户（级联清除全部 App 数据）、D1 中的租户数据（含包、安装记录、任务、组织单元）和 R2 中 `t/{id}/` 下的文件 |
